@@ -206,6 +206,12 @@ code { background: var(--chip); border-radius: 6px; padding: 1px 5px; font-size:
 .links button { flex: none; }
 .tag .ghost { color: var(--tag-text); }
 .pub { margin: 12px 0 0; font-weight: 700; }
+.recap { margin-top: 14px; border: 1px solid rgba(255,255,255,.35); border-radius: 14px; padding: 12px; }
+.recap h3 { font-size: 1.2rem; color: var(--gold); margin-bottom: 4px; }
+.recap p { margin: 0 0 10px; opacity: .9; }
+.recap ul { list-style: none; margin: 12px 0 0; padding: 0; }
+.recap li { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; padding: 7px 0; border-top: 1px solid rgba(255,255,255,.2); overflow-wrap: anywhere; }
+.recap li > * { min-width: 0; }
 .pub button { margin-left: 8px; }
 .wa { background: #1d5a3c; color: #fff; }
 .wa:hover { background: #174a31; }
@@ -305,12 +311,13 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
 <section class="results" id="results" hidden aria-live="polite">
   <div class="results-in">
     <h2 id="results-title"></h2>
-    <p class="sub">Envoie à chaque personne ses 3 liens : son tirage, un chat anonyme avec la personne qu'elle gâte, et un chat anonyme avec son Père Noël secret.</p>
+    <p class="sub">Envoie à chaque personne ses 3 liens : pour écrire anonymement à la personne tirée, pour lire les messages de son Père Noël secret, et pour voir qui elle a tiré.</p>
     <div class="row">
       <button class="gold" type="button" id="redraw">Refaire le tirage</button>
       <button class="ghost" type="button" id="toggle-all">Tout afficher</button>
     </div>
     <p class="pub" id="pub" role="status"></p>
+    <div class="recap" id="recap"></div>
     <div class="cards" id="cards"></div>
   </div>
 </section>
@@ -665,7 +672,7 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
       cardRefs.push(ref);
       var urls = personLinks(g, giver);
       var list = el('ul', { class: 'links' });
-      [['🎁 Son tirage', urls[0]], ['💬 Chat avec la personne tirée', urls[1]], ['🎅 Chat avec son Père Noël', urls[2]]].forEach(function (row) {
+      [['💬 Écrire à la personne tirée', urls[1]], ['📬 Lire les messages reçus', urls[2]], ['🎁 Voir la personne tirée', urls[0]]].forEach(function (row) {
         var b = el('button', { class: 'ghost', type: 'button', text: 'Copier', 'aria-label': 'Copier le lien : ' + row[0] });
         b.addEventListener('click', function () { copyText(row[1], ref, b, 'Copier'); });
         list.append(el('li', null, [el('span', { text: row[0] }), b]));
@@ -681,6 +688,7 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
       cards.append(card);
     });
     renderPub();
+    renderRecap();
     updateMessages();
     updateReveal();
   }
@@ -706,14 +714,33 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     return [
       'Salut ' + name + ' ! 🎅 Voici tes 3 liens pour le Secret Santa (' + g.name + ') :',
       '',
-      '🎁 Découvre à qui tu offres un cadeau :', u[0],
+      '💬 Lien pour envoyer des messages anonymes à la personne que tu as tirée :', u[1],
       '',
-      '💬 Écris anonymement à cette personne :', u[1],
+      '📬 Lien pour voir les messages que ton Père Noël secret t\'envoie :', u[2],
       '',
-      '🎅 Écris à ton Père Noël secret :', u[2],
+      '🎁 Lien pour voir la personne que tu as tirée :', u[0],
       '',
       'Garde ces liens pour toi !'
     ].join('\n');
+  }
+
+  // Récap réservé à l'organisateur : qui offre à qui, masqué tant qu'on ne le demande pas.
+  function renderRecap() {
+    var g = group(), box = $('recap');
+    box.textContent = '';
+    if (!g.draw) return;
+    box.append(
+      el('h3', { text: 'Récap du tirage' }),
+      el('p', { text: 'Pour toi seulement : qui offre à qui.' }),
+      el('button', { class: 'ghost', type: 'button', text: ui.recap ? 'Masquer le récap' : 'Afficher le récap',
+        'aria-expanded': String(!!ui.recap), onclick: function () { ui.recap = !ui.recap; renderRecap(); } })
+    );
+    if (!ui.recap) return;
+    var list = el('ul');
+    g.draw.forEach(function (pair) {
+      list.append(el('li', null, [el('strong', { text: pair[0] }), el('span', { text: 'offre à', 'aria-hidden': 'true' }), el('span', { text: '🎁 ' + pair[1] })]));
+    });
+    box.append(list);
   }
 
   /* ---------- Publication des liens ---------- */
@@ -859,7 +886,7 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
 
   /* ---------- Actions ---------- */
 
-  function resetUi() { ui.mode = null; ui.revealed = {}; ui.peopleError = ''; ui.drawError = ''; ui.histOpen = {}; ui.histShown = {}; ui.histDelete = null; }
+  function resetUi() { ui.mode = null; ui.revealed = {}; ui.peopleError = ''; ui.drawError = ''; ui.histOpen = {}; ui.histShown = {}; ui.histDelete = null; ui.recap = false; }
 
   function switchGroup(id) {
     if (id === state.active) return;
@@ -932,7 +959,7 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
       renderDrawError();
       return;
     }
-    g.draw = d; ui.revealed = {}; ui.drawError = '';
+    g.draw = d; ui.revealed = {}; ui.recap = false; ui.drawError = '';
     makeLinks(g);
     g.history.unshift({ id: uid(), at: new Date().toISOString(), pairs: d });
     if (g.history.length > MAX_HISTORY) g.history.length = MAX_HISTORY;

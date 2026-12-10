@@ -8,10 +8,10 @@ tirage au sort et messages prêts à copier ou à envoyer par WhatsApp.
 - Synchronisation optionnelle entre appareils : on choisit un « code de synchro » et on le saisit sur chaque
   appareil. `api/sync.js` (fonction Vercel) stocke alors les groupes dans une base Postgres Neon, sous
   l'empreinte SHA-256 du code. Si deux appareils écrivent en même temps, le premier arrivé l'emporte.
-- Après un tirage, chaque personne reçoit 3 liens (`l.html`, servis par `api/links.js`) : son tirage, un chat
-  anonyme avec la personne qu'elle gâte, un chat anonyme avec son Père Noël secret. Les chats n'affichent aucun
-  nom. Refaire le tirage ou modifier les participants désactive les anciens liens et efface leurs messages.
-- Historique des tirages par groupe, flouté par défaut, pour vérifier plus tard qui offre à qui.
+- Après un tirage, chaque personne reçoit 3 liens (`l.html`, servis par `api/links.js`) : écrire anonymement à
+  la personne tirée, lire les messages de son Père Noël secret (lecture seule), voir qui elle a tiré. Aucun nom
+  n'apparaît dans les messages. Refaire le tirage ou modifier les participants désactive les anciens liens et efface leurs messages.
+- Récap du tirage pour l'organisateur (masqué par défaut) et historique des tirages par groupe, flouté par défaut, pour vérifier plus tard qui offre à qui.
 - Côté organisateur, tout est flouté par défaut pour ne pas voir qui a tiré qui.
 
 ## Utilisation

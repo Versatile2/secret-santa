@@ -2,7 +2,7 @@
 // Chaque lien est un jeton aléatoire ; aucun nom n'est stocké avec les chats.
 //   PUT  /api/links            { owner, items: [{ r, s, t, text }] }  publie / remplace les liens d'un groupe
 //   GET  /api/links?t=jeton    contenu du lien (texte du tirage, ou messages du chat)
-//   POST /api/links?t=jeton    { body }  écrit un message dans le chat
+//   POST /api/links?t=jeton    { body }  écrit un message (lien « Père Noël » uniquement)
 const { neon } = require('@neondatabase/serverless');
 
 const TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
@@ -86,7 +86,8 @@ module.exports = async (req, res) => {
     }
 
     if (req.method === 'POST') {
-      if (link.kind !== 'chat') return res.status(400).json({ error: 'not a chat' });
+      // Sens unique : seul le Père Noël écrit, la personne gâtée ne fait que lire.
+      if (link.kind !== 'chat' || link.side !== 'santa') return res.status(403).json({ error: 'read only' });
       const text = typeof (req.body && req.body.body) === 'string' ? req.body.body.trim() : '';
       if (!text || text.length > MAX_MESSAGE) return res.status(400).json({ error: 'bad message' });
       const count = await sql`SELECT count(*)::int AS n FROM chat_messages WHERE room = ${link.room}`;
