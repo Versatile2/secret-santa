@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Secret Santa</title>
+<title>Ma page Secret Santa</title>
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#c8102e">
@@ -15,13 +15,13 @@
 :root {
   --red: #c8102e; --red-dark: #a00d25; --green: #1d5a3c; --gold: #e8b23a;
   --bg: #fbf6ee; --card: #ffffff; --text: #2a2320; --muted: #6b5f58; --line: #e6dccf;
-  --field: #ffffff; --tag: #fffaf0; --mine: #1d5a3c; --mine-text: #ffffff; --theirs: #f4ead9;
+  --field: #ffffff; --tag: #fffaf0; --chip: #f4ead9; --mine: #1d5a3c; --theirs: #f4ead9;
   --focus: #1d5a3c; --danger: #b00d26;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #171311; --card: #221c19; --text: #f3ece4; --muted: #b5a99f; --line: #3a302b;
-    --field: #1b1614; --tag: #2a2420; --mine: #2b7a53; --theirs: #33291f;
+    --field: #1b1614; --tag: #2a2420; --chip: #33291f; --mine: #2b7a53; --theirs: #33291f;
     --focus: #e8b23a; --danger: #ff8a9b;
   }
 }
@@ -40,18 +40,42 @@ h1, h2 { font-family: "Baloo 2", "Nunito", system-ui, sans-serif; line-height: 1
 .banner h1 { font-size: 1.5rem; }
 .wrap { width: 100%; max-width: 640px; margin: 0 auto; padding: 16px; flex: 1; display: flex; flex-direction: column; }
 .note { color: var(--muted); margin: 0 0 12px; }
-.error { color: var(--danger); font-weight: 700; }
+.error { color: var(--danger); font-weight: 700; margin: 10px 0 0; }
 button {
   min-height: 44px; padding: 0 18px; border: 2px solid transparent; border-radius: 12px;
   font: 700 1rem "Nunito", sans-serif; cursor: pointer;
 }
 .primary { background: var(--red); color: #fff; }
 .primary:hover { background: var(--red-dark); }
-.gold { background: var(--gold); color: #2a2320; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 
+/* Code */
+.pin { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 16px; }
+.pin h2 { font-size: 1.35rem; margin-bottom: 6px; }
+.pin label { display: block; font-weight: 700; margin: 12px 0 4px; }
+.pin input {
+  width: 100%; max-width: 220px; min-height: 52px; padding: 8px 12px;
+  border: 2px solid var(--line); border-radius: 12px; background: var(--field); color: var(--text);
+  font: 700 24px "Nunito", sans-serif; letter-spacing: .4em; text-align: center;
+}
+.pin button { margin-top: 16px; }
+
+/* Onglets */
+.tabs {
+  position: sticky; top: 0; z-index: 5; background: var(--bg);
+  display: flex; gap: 6px; padding: 8px 0; margin-bottom: 8px; border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+.tab {
+  flex: 1 0 auto; padding: 0 12px; border: 2px solid var(--line); border-radius: 999px;
+  background: var(--card); color: var(--text); white-space: nowrap;
+}
+.tab[aria-selected="true"] { background: var(--red); border-color: var(--red); color: #fff; }
+.tab .count { display: inline-block; min-width: 22px; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--chip); color: var(--text); font-size: .85rem; }
+.panel { flex: 1; display: flex; flex-direction: column; }
+
 /* Tirage */
-.reveal { background: var(--green); border-radius: 18px; padding: 22px 16px; --focus: #e8b23a; }
+.reveal { background: var(--green); border-radius: 18px; padding: 22px 16px; }
 .tag {
   position: relative; background: var(--tag); color: var(--text);
   border-radius: 34px 34px 16px 16px; padding: 46px 18px 20px;
@@ -62,18 +86,13 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--gold);
 }
 .tag p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; font-size: 1.08rem; }
-.tag .closed { text-align: center; display: grid; gap: 14px; justify-items: center; }
 @keyframes pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
-.tag p.shown { animation: pop .35s ease-out both; }
+.tag { animation: pop .35s ease-out both; }
 
-/* Chat */
-.chat { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+/* Messages */
 .messages { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 4px 0 14px; }
-.bubble {
-  max-width: 82%; padding: 9px 13px; border-radius: 16px;
-  white-space: pre-wrap; overflow-wrap: anywhere;
-}
-.bubble.mine { align-self: flex-end; background: var(--mine); color: var(--mine-text, #fff); border-bottom-right-radius: 5px; }
+.bubble { max-width: 82%; padding: 9px 13px; border-radius: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble.mine { align-self: flex-end; background: var(--mine); color: #fff; border-bottom-right-radius: 5px; }
 .bubble.theirs { align-self: flex-start; background: var(--theirs); border-bottom-left-radius: 5px; }
 .bubble time { display: block; font-size: .75rem; opacity: .75; margin-top: 2px; }
 .empty { color: var(--muted); text-align: center; margin: 24px 0; }
@@ -87,7 +106,7 @@ textarea {
   border: 2px solid var(--line); border-radius: 12px; background: var(--field); color: var(--text);
   font: 400 16px "Nunito", sans-serif; line-height: 1.4;
 }
-@media (prefers-reduced-motion: reduce) { .tag p.shown { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tag { animation: none; } }
 </style>
 </head>
 <body>
@@ -100,32 +119,52 @@ textarea {
       <rect x="21" y="14" width="6" height="28" fill="#e8b23a"/>
       <path d="M24 14c-3-7-12-8-12-3s8 4 12 3zm0 0c3-7 12-8 12-3s-8 4-12 3z" fill="none" stroke="#e8b23a" stroke-width="3" stroke-linejoin="round"/>
     </svg>
-    <h1 id="title">Secret Santa</h1>
+    <h1>Ma page Secret Santa</h1>
   </div>
 </header>
 
 <main class="wrap">
   <p class="note" id="status" role="status">Chargement…</p>
 
-  <section class="reveal" id="reveal" hidden>
-    <div class="tag">
-      <div class="closed" id="closed">
-        <p>Ton tirage est prêt. Vérifie que personne ne regarde ton écran !</p>
-        <button class="gold" type="button" id="open">Découvrir</button>
-      </div>
-      <p id="reveal-text" hidden></p>
+  <form class="pin" id="pin-form" hidden autocomplete="off">
+    <h2 id="pin-title"></h2>
+    <p class="note" id="pin-note" style="margin:0"></p>
+    <label for="pin">Code à 4 chiffres</label>
+    <input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required>
+    <div id="pin2-wrap" hidden>
+      <label for="pin2">Confirme ton code</label>
+      <input id="pin2" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off">
     </div>
-  </section>
+    <div><button class="primary" type="submit" id="pin-submit">Entrer</button></div>
+    <p class="error" id="pin-error" role="alert" hidden></p>
+  </form>
 
-  <section class="chat" id="chat" hidden>
-    <p class="note" id="chat-note"></p>
-    <div class="messages" id="messages" aria-live="polite"></div>
-    <form class="composer" id="composer">
-      <textarea id="input" rows="1" maxlength="1000" placeholder="Ton message…" aria-label="Ton message"></textarea>
-      <button class="primary" type="submit" id="send">Envoyer</button>
-    </form>
-    <p class="error" id="send-error" role="alert" hidden></p>
-  </section>
+  <div id="app" hidden style="flex:1;display:flex;flex-direction:column">
+    <div class="tabs" role="tablist" aria-label="Sections">
+      <button class="tab" type="button" role="tab" id="tab-draw" aria-controls="panel-draw">🎁 Mon tirage</button>
+      <button class="tab" type="button" role="tab" id="tab-write" aria-controls="panel-write">💬 Écrire</button>
+      <button class="tab" type="button" role="tab" id="tab-inbox" aria-controls="panel-inbox">📬 Reçus <span class="count" id="inbox-count">0</span></button>
+    </div>
+
+    <section class="panel" id="panel-draw" role="tabpanel" aria-labelledby="tab-draw">
+      <div class="reveal"><div class="tag"><p id="draw-text"></p></div></div>
+    </section>
+
+    <section class="panel" id="panel-write" role="tabpanel" aria-labelledby="tab-write" hidden>
+      <p class="note">Écris à la personne à qui tu offres un cadeau. Elle lira tes messages sans savoir qui tu es : ne signe pas !</p>
+      <div class="messages" id="sent"></div>
+      <form class="composer" id="composer">
+        <textarea id="input" rows="1" maxlength="1000" placeholder="Ton message…" aria-label="Ton message"></textarea>
+        <button class="primary" type="submit" id="send">Envoyer</button>
+      </form>
+      <p class="error" id="send-error" role="alert" hidden></p>
+    </section>
+
+    <section class="panel" id="panel-inbox" role="tabpanel" aria-labelledby="tab-inbox" hidden>
+      <p class="note">Les messages de ton Père Noël secret arrivent ici. Impossible de savoir qui c'est !</p>
+      <div class="messages" id="received" aria-live="polite"></div>
+    </section>
+  </div>
 </main>
 
 <script>
@@ -133,25 +172,79 @@ textarea {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var token = location.hash.replace(/^#/, '');
-  var POLL_MS = 8000;
-  var lastCount = -1, timer = null, sending = false, readOnly = false;
+  var POLL_MS = 10000;
+  var session = null, mode = 'locked', timer = null, busy = false, tab = 'draw';
 
-  function fail(text) {
-    $('status').hidden = false;
-    $('status').className = 'note error';
-    $('status').textContent = text;
-  }
-
-  function request(method, body) {
-    return fetch('/api/links?t=' + encodeURIComponent(token), {
-      method: method, cache: 'no-store',
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined
+  function post(body) {
+    body.t = token;
+    return fetch('/api/page', {
+      method: 'POST', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
     }).then(function (r) {
-      return r.json().then(function (j) { return { status: r.status, body: j }; },
-        function () { return { status: r.status, body: null }; });
+      return r.json().then(function (j) { return { status: r.status, body: j || {} }; },
+        function () { return { status: r.status, body: {} }; });
     });
   }
+
+  function show(id) {
+    ['status', 'pin-form', 'app'].forEach(function (x) { $(x).hidden = x !== id; });
+  }
+
+  function fail(text) {
+    clearTimeout(timer);
+    session = null;
+    $('status').className = 'note error';
+    $('status').textContent = text;
+    show('status');
+  }
+
+  /* ---------- Code ---------- */
+
+  function askPin(newMode, error) {
+    clearTimeout(timer);
+    session = null;
+    mode = newMode;
+    var isNew = mode === 'new';
+    $('pin-title').textContent = isNew ? 'Choisis ton code secret' : 'Entre ton code';
+    $('pin-note').textContent = isNew
+      ? 'Première visite : choisis un code à 4 chiffres. Il te sera demandé à chaque ouverture de cette page, alors retiens-le bien.'
+      : 'Cette page est protégée par le code que tu as choisi.';
+    $('pin2-wrap').hidden = !isNew;
+    $('pin-submit').textContent = isNew ? 'Enregistrer mon code' : 'Entrer';
+    $('pin').value = ''; $('pin2').value = '';
+    pinError(error || '');
+    show('pin-form');
+    $('pin').focus();
+  }
+
+  function pinError(text) {
+    $('pin-error').hidden = !text;
+    $('pin-error').textContent = text;
+  }
+
+  $('pin-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (busy) return;
+    var pin = $('pin').value;
+    if (!/^\d{4}$/.test(pin)) { pinError('Le code doit faire exactement 4 chiffres.'); return; }
+    if (mode === 'new' && pin !== $('pin2').value) { pinError('Les deux codes ne sont pas identiques.'); return; }
+    busy = true; $('pin-submit').disabled = true; pinError('');
+    post({ action: mode === 'new' ? 'setpin' : 'open', pin: pin }).then(function (r) {
+      var b = r.body;
+      if (r.status === 200) { session = b.session; openApp(b.content); }
+      else if (r.status === 404) fail('Ce lien n\'est plus valable : le tirage a peut-être été refait.');
+      else if (r.status === 409) askPin(b.state === 'new' ? 'new' : 'locked', b.state === 'new' ? '' : 'Un code a déjà été choisi pour cette page.');
+      else if (r.status === 401) { $('pin').value = ''; $('pin').focus(); pinError('Code incorrect. Il te reste ' + b.left + ' essai' + (b.left > 1 ? 's' : '') + '.'); }
+      else if (r.status === 429) pinError('Trop d\'essais. Réessaie dans ' + Math.max(1, Math.ceil((b.wait || 60) / 60)) + ' min.');
+      else if (r.status === 423) pinError('Page bloquée après trop d\'essais. Demande à l\'organisateur de réinitialiser ton code.');
+      else throw new Error('pin ' + r.status);
+    }).catch(function () { pinError('Connexion impossible. Réessaie.'); }).then(function () {
+      busy = false; $('pin-submit').disabled = false;
+    });
+  });
+
+  /* ---------- Page ---------- */
 
   function formatWhen(iso) {
     var d = new Date(iso);
@@ -160,68 +253,70 @@ textarea {
     catch (e) { return ''; }
   }
 
-  function showReveal(data) {
-    $('status').hidden = true;
-    $('title').textContent = 'Ton tirage';
-    $('reveal-text').textContent = data.text;
-    $('reveal').hidden = false;
-    $('open').addEventListener('click', function () {
-      $('closed').hidden = true;
-      $('reveal-text').hidden = false;
-      $('reveal-text').className = 'shown';
-    });
-  }
-
-  function renderMessages(list) {
-    if (list.length === lastCount) return;
-    var box = $('messages');
-    var nearBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 120;
-    var first = lastCount < 0;
-    lastCount = list.length;
+  function fill(boxId, list, cls, emptyText) {
+    var box = $(boxId);
+    if (box.getAttribute('data-n') === String(list.length)) return false;
+    box.setAttribute('data-n', String(list.length));
     box.textContent = '';
     if (!list.length) {
       var e = document.createElement('p');
-      e.className = 'empty';
-      e.textContent = readOnly ? 'Aucun message pour l\'instant. Reviens plus tard !' : 'Aucun message pour l\'instant. Écris le premier !';
+      e.className = 'empty'; e.textContent = emptyText;
       box.append(e);
-      return;
+      return true;
     }
     list.forEach(function (m) {
       var b = document.createElement('div');
-      b.className = 'bubble ' + (m.mine ? 'mine' : 'theirs');
+      b.className = 'bubble ' + cls;
       b.textContent = m.body;
       var t = document.createElement('time');
       t.textContent = formatWhen(m.at);
       b.append(t);
       box.append(b);
     });
-    if (first || nearBottom) window.scrollTo(0, document.documentElement.scrollHeight);
+    return true;
   }
 
-  function showChat(data) {
-    $('status').hidden = true;
-    readOnly = data.side !== 'santa';
-    $('title').textContent = readOnly ? 'Messages de ton Père Noël' : 'Messages anonymes';
-    $('chat-note').textContent = readOnly
-      ? 'Les messages que t\'envoie ton Père Noël secret apparaissent ici. Impossible de savoir qui c\'est !'
-      : 'Écris à la personne à qui tu offres un cadeau. Elle lira tes messages sans savoir qui tu es : ne signe pas !';
-    $('composer').hidden = readOnly;
-    $('chat').hidden = false;
-    renderMessages(data.messages);
+  function render(content) {
+    $('draw-text').textContent = content.text;
+    fill('sent', content.sent, 'mine', 'Tu n\'as encore rien envoyé.');
+    fill('received', content.received, 'theirs', 'Aucun message pour l\'instant. Reviens plus tard !');
+    $('inbox-count').textContent = String(content.received.length);
+  }
+
+  function selectTab(name) {
+    tab = name;
+    ['draw', 'write', 'inbox'].forEach(function (n) {
+      $('tab-' + n).setAttribute('aria-selected', String(n === name));
+      $('panel-' + n).hidden = n !== name;
+    });
+    if (name !== 'draw') window.scrollTo(0, document.documentElement.scrollHeight);
+  }
+
+  function openApp(content) {
+    ['sent', 'received'].forEach(function (id) { $(id).removeAttribute('data-n'); });
+    render(content);
+    show('app');
+    selectTab('draw');
     schedule();
   }
 
   function schedule() {
     clearTimeout(timer);
-    if (document.visibilityState === 'visible') timer = setTimeout(poll, POLL_MS);
+    if (session && document.visibilityState === 'visible') timer = setTimeout(poll, POLL_MS);
+  }
+
+  // Session refusée : le code a été réinitialisé ou la page n'existe plus.
+  function lost(r) {
+    if (r.status === 404) fail('Ce lien n\'est plus valable : le tirage a été refait.');
+    else askPin(r.body.state === 'new' ? 'new' : 'locked');
   }
 
   function poll() {
-    if (sending) { schedule(); return; }
-    request('GET').then(function (r) {
-      if (r.status === 200 && r.body.kind === 'chat') renderMessages(r.body.messages);
-      else if (r.status === 404) { clearTimeout(timer); $('chat').hidden = true; fail('Ce lien n\'est plus valable : le tirage a été refait.'); return; }
-      schedule();
+    if (!session || busy) { schedule(); return; }
+    post({ action: 'read', session: session }).then(function (r) {
+      if (r.status === 200) { render(r.body.content); schedule(); }
+      else if (r.status === 401 || r.status === 404) lost(r);
+      else schedule();
     }, schedule);
   }
 
@@ -231,43 +326,39 @@ textarea {
     t.style.height = Math.min(t.scrollHeight + 4, 160) + 'px';
   }
 
+  ['draw', 'write', 'inbox'].forEach(function (n) {
+    $('tab-' + n).addEventListener('click', function () { selectTab(n); });
+  });
   $('input').addEventListener('input', autoGrow);
   $('composer').addEventListener('submit', function (e) {
     e.preventDefault();
     var text = $('input').value.trim();
-    if (!text || sending) return;
-    sending = true;
-    $('send').disabled = true;
-    $('send-error').hidden = true;
-    request('POST', { body: text }).then(function (r) {
+    if (!text || busy || !session) return;
+    busy = true; $('send').disabled = true; $('send-error').hidden = true;
+    post({ action: 'send', session: session, body: text }).then(function (r) {
+      if (r.status === 401 || r.status === 404) { lost(r); return; }
       if (r.status !== 200) throw new Error('send ' + r.status);
-      $('input').value = '';
-      autoGrow();
-      renderMessages(r.body.messages);
+      $('input').value = ''; autoGrow();
+      render(r.body.content);
       window.scrollTo(0, document.documentElement.scrollHeight);
     }).catch(function () {
       $('send-error').hidden = false;
       $('send-error').textContent = 'Message non envoyé. Vérifie ta connexion et réessaie.';
-    }).then(function () {
-      sending = false;
-      $('send').disabled = false;
-      schedule();
-    });
+    }).then(function () { busy = false; $('send').disabled = false; schedule(); });
   });
 
   document.addEventListener('visibilitychange', function () {
-    if (!$('chat').hidden && document.visibilityState === 'visible') poll();
+    if (session && document.visibilityState === 'visible') poll();
   });
 
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) {
     fail('Ce lien est incomplet. Recopie-le en entier.');
     return;
   }
-  request('GET').then(function (r) {
+  post({ action: 'state' }).then(function (r) {
     if (r.status === 404) fail('Ce lien n\'est plus valable : le tirage a peut-être été refait.');
     else if (r.status !== 200) throw new Error('load ' + r.status);
-    else if (r.body.kind === 'reveal') showReveal(r.body);
-    else showChat(r.body);
+    else askPin(r.body.state === 'new' ? 'new' : 'locked');
   }).catch(function () { fail('Impossible de charger la page. Vérifie ta connexion et recharge.'); });
 })();
 </script>

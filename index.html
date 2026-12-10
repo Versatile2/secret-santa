@@ -311,7 +311,7 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
 <section class="results" id="results" hidden aria-live="polite">
   <div class="results-in">
     <h2 id="results-title"></h2>
-    <p class="sub">Envoie à chaque personne ses 3 liens : pour écrire anonymement à la personne tirée, pour lire les messages de son Père Noël secret, et pour voir qui elle a tiré.</p>
+    <p class="sub">Envoie à chaque personne le lien de sa page perso. Elle y choisit un code à 4 chiffres, puis y trouve son tirage, de quoi écrire anonymement à la personne tirée, et les messages de son Père Noël secret.</p>
     <div class="row">
       <button class="gold" type="button" id="redraw">Refaire le tirage</button>
       <button class="ghost" type="button" id="toggle-all">Tout afficher</button>
@@ -384,10 +384,10 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     return out.slice(0, 22) + chars[bytes[0] % 64] + chars[bytes[15] % 64];
   }
 
-  // Trois jetons par tirage : [page tirage, chat côté Père Noël, chat côté personne gâtée].
+  // Un jeton par personne : celui de sa page perso (links[i] = page de draw[i][0]).
   function makeLinks(g) {
     if (!g.owner) g.owner = randomToken();
-    g.links = g.draw.map(function () { return [randomToken(), randomToken(), randomToken()]; });
+    g.links = g.draw.map(function () { return randomToken(); });
     g.pub = false;
   }
 
@@ -414,10 +414,9 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     if (!drawIsValid(out)) out.draw = null;
     out.owner = TOKEN_RE.test(g.owner) ? g.owner : '';
     out.pub = g.pub !== false;
-    var linksOk = out.draw && out.owner && Array.isArray(g.links) && g.links.length === out.draw.length && g.links.every(function (l) {
-      return Array.isArray(l) && l.length === 3 && l.every(function (t) { return TOKEN_RE.test(t); });
-    });
-    if (linksOk) out.links = g.links.map(function (l) { return l.slice(); });
+    var linksOk = out.draw && out.owner && Array.isArray(g.links) && g.links.length === out.draw.length &&
+      g.links.every(function (t) { return typeof t === 'string' && TOKEN_RE.test(t); });
+    if (linksOk) out.links = g.links.slice();
     else if (out.draw) makeLinks(out);             // tirage fait avant l'ajout des liens
     else if (out.owner && Array.isArray(g.links)) out.pub = false;
     out.history = (Array.isArray(g.history) ? g.history : []).filter(function (h) {
@@ -662,6 +661,7 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
       var giver = pair[0];
       var msg = el('p', { class: 'msg' });
       var ta = el('textarea', { readonly: true, hidden: true, 'aria-label': 'Texte à copier pour ' + giver });
+      ta.style.marginTop = '0';
       var showBtn = el('button', { class: 'ghost', type: 'button' });
       var wa = el('a', { class: 'btn wa', target: '_blank', rel: 'noopener', text: 'WhatsApp' });
       var ref = { giver: giver, target: pair[1], msg: msg, ta: ta, wa: wa, showBtn: showBtn };
@@ -670,20 +670,16 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
         updateReveal();
       });
       cardRefs.push(ref);
-      var urls = personLinks(g, giver);
-      var list = el('ul', { class: 'links' });
-      [['💬 Écrire à la personne tirée', urls[1]], ['📬 Lire les messages reçus', urls[2]], ['🎁 Voir la personne tirée', urls[0]]].forEach(function (row) {
-        var b = el('button', { class: 'ghost', type: 'button', text: 'Copier', 'aria-label': 'Copier le lien : ' + row[0] });
-        b.addEventListener('click', function () { copyText(row[1], ref, b, 'Copier'); });
-        list.append(el('li', null, [el('span', { text: row[0] }), b]));
-      });
-      var copyAll = el('button', { class: 'gold', type: 'button', text: 'Copier les 3 liens' });
-      copyAll.addEventListener('click', function () { copyText(ref.bundle, ref, copyAll, 'Copier les 3 liens'); });
+      var copyBtn = el('button', { class: 'gold', type: 'button', text: 'Copier le lien' });
+      copyBtn.addEventListener('click', function () { copyText(ref.bundle, ref, copyBtn, 'Copier le lien'); });
+      var resetBox = el('div', { class: 'row', style: 'margin-top:10px' });
+      renderReset(g, i, giver, resetBox, '');
       var card = el('article', { class: 'tag', style: '--i:' + i }, [
         el('h3', { text: giver }), msg,
         el('div', { class: 'row', style: 'margin-bottom:12px' }, [showBtn]),
-        list, ta,
-        el('div', { class: 'row' }, [copyAll, wa])
+        ta,
+        el('div', { class: 'row' }, [copyBtn, wa]),
+        resetBox
       ]);
       cards.append(card);
     });
@@ -699,29 +695,48 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     return u.href;
   }
 
-  // Les 3 liens d'une personne : son tirage, son chat en tant que Père Noël, son chat en tant que personne gâtée.
-  function personLinks(g, name) {
-    var urls = ['', '', ''];
-    g.draw.forEach(function (pair, i) {
-      if (pair[0] === name) { urls[0] = linkUrl(g.links[i][0]); urls[1] = linkUrl(g.links[i][1]); }
-      if (pair[1] === name) urls[2] = linkUrl(g.links[i][2]);
-    });
-    return urls;
+  function pageToken(g, name) {
+    for (var i = 0; i < g.draw.length; i++) if (g.draw[i][0] === name) return g.links[i];
+    return '';
   }
 
   function bundleText(g, name) {
-    var u = personLinks(g, name);
     return [
-      'Salut ' + name + ' ! 🎅 Voici tes 3 liens pour le Secret Santa (' + g.name + ') :',
+      'Salut ' + name + ' ! 🎅 Voici ta page perso pour le Secret Santa (' + g.name + ') :',
       '',
-      '💬 Lien pour envoyer des messages anonymes à la personne que tu as tirée :', u[1],
+      linkUrl(pageToken(g, name)),
       '',
-      '📬 Lien pour voir les messages que ton Père Noël secret t\'envoie :', u[2],
+      'À la première ouverture, choisis un code à 4 chiffres : il te sera redemandé à chaque visite.',
+      'Tu y trouveras :',
+      '🎁 la personne que tu as tirée',
+      '💬 de quoi lui envoyer des messages anonymes',
+      '📬 les messages que ton Père Noël secret t\'envoie',
       '',
-      '🎁 Lien pour voir la personne que tu as tirée :', u[0],
-      '',
-      'Garde ces liens pour toi !'
+      'Garde ce lien pour toi !'
     ].join('\n');
+  }
+
+  // Réinitialiser le code d'une page (code oublié ou page bloquée), avec confirmation dans la carte.
+  function renderReset(g, i, name, box, state) {
+    box.textContent = '';
+    function again(st) { renderReset(g, i, name, box, st); }
+    if (state === 'confirm') {
+      box.append(
+        el('span', { style: 'flex:1 1 100%;font-weight:700', text: 'Effacer le code de ' + name + ' ? Il faudra en choisir un nouveau à la prochaine visite.' }),
+        el('button', { class: 'danger', type: 'button', text: 'Oui, réinitialiser', onclick: function () {
+          again('busy');
+          fetch('/api/page', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'reset', owner: g.owner, t: g.links[i] }) })
+            .then(function (r) { again(r.ok ? 'done' : 'error'); }, function () { again('error'); });
+        } }),
+        el('button', { class: 'ghost', type: 'button', text: 'Annuler', onclick: function () { again(''); } })
+      );
+      return;
+    }
+    var label = state === 'busy' ? 'Réinitialisation…' : state === 'done' ? 'Code réinitialisé ✓' : 'Réinitialiser le code';
+    box.append(el('button', { class: 'ghost', type: 'button', text: label, disabled: state === 'busy',
+      onclick: function () { again('confirm'); } }));
+    if (state === 'error') box.append(el('span', { style: 'color:var(--danger);font-weight:700', text: 'Échec, réessaie.' }));
   }
 
   // Récap réservé à l'organisateur : qui offre à qui, masqué tant qu'on ne le demande pas.
@@ -756,10 +771,10 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     if (!g.draw) return;
     var st = pubJob(g).status || (g.pub ? 'ok' : 'busy');
     if (st === 'error') {
-      box.append('Liens pas encore actifs (pas de connexion ?).',
+      box.append('Pages pas encore actives (pas de connexion ?).',
         el('button', { class: 'gold', type: 'button', text: 'Réessayer', onclick: function () { publish(g); } }));
     } else {
-      box.textContent = st === 'ok' ? 'Liens actifs ✓' : 'Activation des liens…';
+      box.textContent = st === 'ok' ? 'Pages actives ✓' : 'Activation des pages…';
     }
   }
 
@@ -770,10 +785,10 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     if (!g.owner || !window.fetch) return;
     if (job.busy) { job.again = true; return; }
     var items = g.draw && g.links ? g.draw.map(function (pair, i) {
-      return { r: g.links[i][0], s: g.links[i][1], t: g.links[i][2], text: buildMessage(g, pair[0], pair[1]) };
+      return { p: g.links[i], to: pageToken(g, pair[1]), text: buildMessage(g, pair[0], pair[1]) };
     }) : [];
     job.busy = true; job.status = 'busy'; renderPub();
-    fetch('/api/links', {
+    fetch('/api/page', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, keepalive: true,
       body: JSON.stringify({ owner: g.owner, items: items })
     }).then(function (r) {
