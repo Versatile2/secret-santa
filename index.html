@@ -200,6 +200,13 @@ code { background: var(--chip); border-radius: 6px; padding: 1px 5px; font-size:
 .msg.blurred { filter: blur(7px); user-select: none; -webkit-user-select: none; pointer-events: none; }
 .tag .row > * { flex: 1 1 auto; }
 .tag textarea { min-height: 150px; margin-bottom: 10px; }
+.links { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.links li { display: flex; align-items: center; gap: 8px; }
+.links span { flex: 1 1 auto; min-width: 0; font-weight: 600; }
+.links button { flex: none; }
+.tag .ghost { color: var(--tag-text); }
+.pub { margin: 12px 0 0; font-weight: 700; }
+.pub button { margin-left: 8px; }
 .wa { background: #1d5a3c; color: #fff; }
 .wa:hover { background: #174a31; }
 
@@ -210,7 +217,17 @@ code { background: var(--chip); border-radius: 6px; padding: 1px 5px; font-size:
   .msg { transition: none; }
 }
 
-.sync-wrap { max-width: 720px; margin: 0 auto; padding: 16px 16px 0; }
+.sync-wrap { max-width: 720px; margin: 0 auto; padding: 16px 16px 0; display: grid; gap: 16px; }
+.hist { border-top: 1px solid var(--line); margin-top: 0; padding-top: 0; }
+.hist:first-child { border-top: 0; }
+.hist summary { gap: 8px; flex-wrap: wrap; }
+.badge { background: var(--green); color: #fff; border-radius: 999px; padding: 1px 10px; font-size: .82rem; }
+.hist-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; padding: 4px 0; }
+.hist-row > * { min-width: 0; overflow-wrap: anywhere; }
+.secret { transition: filter .2s; }
+.secret.blurred { filter: blur(6px); user-select: none; -webkit-user-select: none; }
+.hist .row { margin: 10px 0 14px; }
+@media (prefers-reduced-motion: reduce) { .secret { transition: none; } }
 .sync-status { font-weight: 700; margin: 0 0 10px; }
 .sync-box p { margin: 0 0 10px; }
 
@@ -269,7 +286,7 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
       <div class="wide"><label for="orga">Signé par</label><input id="orga" type="text" maxlength="60" placeholder="Ton prénom"></div>
     </div>
     <details>
-      <summary>Modèle de message</summary>
+      <summary>Texte de la page « tirage »</summary>
       <label for="template" class="hint" style="font-weight:400;margin-bottom:8px">
         Variables : <code>{prenom}</code> <code>{cible}</code> <code>{groupe}</code> <code>{budget}</code> <code>{date}</code> <code>{orga}</code>.
         Si le budget, la date ou la signature est vide, la ligne qui contient la variable est retirée.
@@ -288,16 +305,22 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
 <section class="results" id="results" hidden aria-live="polite">
   <div class="results-in">
     <h2 id="results-title"></h2>
-    <p class="sub">Les messages sont floutés : envoie-les sans regarder qui a tiré qui.</p>
+    <p class="sub">Envoie à chaque personne ses 3 liens : son tirage, un chat anonyme avec la personne qu'elle gâte, et un chat anonyme avec son Père Noël secret.</p>
     <div class="row">
       <button class="gold" type="button" id="redraw">Refaire le tirage</button>
       <button class="ghost" type="button" id="toggle-all">Tout afficher</button>
     </div>
+    <p class="pub" id="pub" role="status"></p>
     <div class="cards" id="cards"></div>
   </div>
 </section>
 
 <div class="sync-wrap">
+  <section class="card">
+    <h2>Historique des tirages</h2>
+    <p class="hint" style="margin:0 0 8px">Chaque tirage de ce groupe est conservé ici, pour vérifier plus tard qui offre à qui.</p>
+    <div id="history"></div>
+  </section>
   <section class="card">
     <h2>Synchronisation</h2>
     <div class="sync-box" id="sync-box"></div>
@@ -312,6 +335,7 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
 
   var KEY = 'secret-santa-v1';
   var MAX_TRIES = 5000;
+  var MAX_HISTORY = 30;
   var DEFAULT_TEMPLATE = [
     'Salut {prenom} ! 🎅',
     '',
@@ -341,10 +365,29 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     return n;
   }
 
+  var TOKEN_RE = /^[A-Za-z0-9_-]{16,64}$/;
+
+  // Jeton aléatoire (128 bits) : c'est lui qui rend un lien impossible à deviner.
+  function randomToken() {
+    var bytes = new Uint8Array(16), out = '';
+    var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(bytes);
+    else for (var i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
+    for (var j = 0; j < 16; j++) out += chars[bytes[j] % 64] + chars[(bytes[j] >> 2) % 64];
+    return out.slice(0, 22) + chars[bytes[0] % 64] + chars[bytes[15] % 64];
+  }
+
+  // Trois jetons par tirage : [page tirage, chat côté Père Noël, chat côté personne gâtée].
+  function makeLinks(g) {
+    if (!g.owner) g.owner = randomToken();
+    g.links = g.draw.map(function () { return [randomToken(), randomToken(), randomToken()]; });
+    g.pub = false;
+  }
+
   function uid() { return 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
   function newGroup(name) {
-    return { id: uid(), name: name, people: [], exclusions: [], budget: '', date: '', orga: '', template: DEFAULT_TEMPLATE, draw: null };
+    return { id: uid(), name: name, people: [], exclusions: [], budget: '', date: '', orga: '', template: DEFAULT_TEMPLATE, draw: null, links: null, owner: '', pub: true, history: [] };
   }
 
   function str(v, fallback) { return typeof v === 'string' ? v : fallback; }
@@ -362,6 +405,23 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     out.template = str(g.template, DEFAULT_TEMPLATE);
     out.draw = Array.isArray(g.draw) ? g.draw : null;
     if (!drawIsValid(out)) out.draw = null;
+    out.owner = TOKEN_RE.test(g.owner) ? g.owner : '';
+    out.pub = g.pub !== false;
+    var linksOk = out.draw && out.owner && Array.isArray(g.links) && g.links.length === out.draw.length && g.links.every(function (l) {
+      return Array.isArray(l) && l.length === 3 && l.every(function (t) { return TOKEN_RE.test(t); });
+    });
+    if (linksOk) out.links = g.links.map(function (l) { return l.slice(); });
+    else if (out.draw) makeLinks(out);             // tirage fait avant l'ajout des liens
+    else if (out.owner && Array.isArray(g.links)) out.pub = false;
+    out.history = (Array.isArray(g.history) ? g.history : []).filter(function (h) {
+      return h && typeof h.id === 'string' && Array.isArray(h.pairs) && h.pairs.length && h.pairs.every(function (p) {
+        return Array.isArray(p) && typeof p[0] === 'string' && typeof p[1] === 'string';
+      });
+    }).slice(0, MAX_HISTORY).map(function (h) {
+      return { id: h.id, at: str(h.at, ''), pairs: h.pairs.map(function (p) { return [p[0], p[1]]; }) };
+    });
+    // Tirage fait avant l'ajout de l'historique : on le range dedans (date inconnue).
+    if (out.draw && !Array.isArray(g.history)) out.history.unshift({ id: uid(), at: '', pairs: out.draw });
     return out;
   }
 
@@ -391,7 +451,7 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
   }
 
   var state = load();
-  var ui = { mode: null, revealed: {}, peopleError: '', drawError: '' };
+  var ui = { mode: null, revealed: {}, peopleError: '', drawError: '', histOpen: {}, histShown: {}, histDelete: null };
   var cardRefs = [];
 
   function group() {
@@ -493,7 +553,7 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
         e.preventDefault();
         var name = input.value.trim();
         if (!name) { input.focus(); return; }
-        g.name = name; ui.mode = null; save();
+        g.name = name; ui.mode = null; schedulePublish(g); save();
         renderTabs(); renderHead(); renderResults(false);
       } }, [
         input,
@@ -594,25 +654,121 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     g.draw.forEach(function (pair, i) {
       var giver = pair[0];
       var msg = el('p', { class: 'msg' });
-      var ta = el('textarea', { readonly: true, hidden: true, 'aria-label': 'Message pour ' + giver });
-      var copyBtn = el('button', { class: 'gold', type: 'button', text: 'Copier' });
+      var ta = el('textarea', { readonly: true, hidden: true, 'aria-label': 'Texte à copier pour ' + giver });
       var showBtn = el('button', { class: 'ghost', type: 'button' });
       var wa = el('a', { class: 'btn wa', target: '_blank', rel: 'noopener', text: 'WhatsApp' });
       var ref = { giver: giver, target: pair[1], msg: msg, ta: ta, wa: wa, showBtn: showBtn };
-      copyBtn.addEventListener('click', function () { copyMessage(ref, copyBtn); });
       showBtn.addEventListener('click', function () {
         ui.revealed[giver] = !ui.revealed[giver];
         updateReveal();
       });
       cardRefs.push(ref);
+      var urls = personLinks(g, giver);
+      var list = el('ul', { class: 'links' });
+      [['🎁 Son tirage', urls[0]], ['💬 Chat avec la personne tirée', urls[1]], ['🎅 Chat avec son Père Noël', urls[2]]].forEach(function (row) {
+        var b = el('button', { class: 'ghost', type: 'button', text: 'Copier', 'aria-label': 'Copier le lien : ' + row[0] });
+        b.addEventListener('click', function () { copyText(row[1], ref, b, 'Copier'); });
+        list.append(el('li', null, [el('span', { text: row[0] }), b]));
+      });
+      var copyAll = el('button', { class: 'gold', type: 'button', text: 'Copier les 3 liens' });
+      copyAll.addEventListener('click', function () { copyText(ref.bundle, ref, copyAll, 'Copier les 3 liens'); });
       var card = el('article', { class: 'tag', style: '--i:' + i }, [
-        el('h3', { text: giver }), msg, ta,
-        el('div', { class: 'row' }, [copyBtn, showBtn, wa])
+        el('h3', { text: giver }), msg,
+        el('div', { class: 'row', style: 'margin-bottom:12px' }, [showBtn]),
+        list, ta,
+        el('div', { class: 'row' }, [copyAll, wa])
       ]);
       cards.append(card);
     });
+    renderPub();
     updateMessages();
     updateReveal();
+  }
+
+  function linkUrl(token) {
+    var u = new URL('l', location.href);
+    u.search = ''; u.hash = token;
+    return u.href;
+  }
+
+  // Les 3 liens d'une personne : son tirage, son chat en tant que Père Noël, son chat en tant que personne gâtée.
+  function personLinks(g, name) {
+    var urls = ['', '', ''];
+    g.draw.forEach(function (pair, i) {
+      if (pair[0] === name) { urls[0] = linkUrl(g.links[i][0]); urls[1] = linkUrl(g.links[i][1]); }
+      if (pair[1] === name) urls[2] = linkUrl(g.links[i][2]);
+    });
+    return urls;
+  }
+
+  function bundleText(g, name) {
+    var u = personLinks(g, name);
+    return [
+      'Salut ' + name + ' ! 🎅 Voici tes 3 liens pour le Secret Santa (' + g.name + ') :',
+      '',
+      '🎁 Découvre à qui tu offres un cadeau :', u[0],
+      '',
+      '💬 Écris anonymement à cette personne :', u[1],
+      '',
+      '🎅 Écris à ton Père Noël secret :', u[2],
+      '',
+      'Garde ces liens pour toi !'
+    ].join('\n');
+  }
+
+  /* ---------- Publication des liens ---------- */
+
+  var pubJobs = {};   // par groupe : { busy, again, timer, status }
+
+  function pubJob(g) { return pubJobs[g.id] || (pubJobs[g.id] = { busy: false, again: false, timer: null, status: '' }); }
+
+  function renderPub() {
+    var g = group(), box = $('pub');
+    if (!box) return;
+    box.textContent = '';
+    if (!g.draw) return;
+    var st = pubJob(g).status || (g.pub ? 'ok' : 'busy');
+    if (st === 'error') {
+      box.append('Liens pas encore actifs (pas de connexion ?).',
+        el('button', { class: 'gold', type: 'button', text: 'Réessayer', onclick: function () { publish(g); } }));
+    } else {
+      box.textContent = st === 'ok' ? 'Liens actifs ✓' : 'Activation des liens…';
+    }
+  }
+
+  // Envoie au serveur les liens du tirage actuel (ou les supprime s'il n'y a plus de tirage).
+  function publish(g) {
+    var job = pubJob(g);
+    clearTimeout(job.timer); job.timer = null;
+    if (!g.owner || !window.fetch) return;
+    if (job.busy) { job.again = true; return; }
+    var items = g.draw && g.links ? g.draw.map(function (pair, i) {
+      return { r: g.links[i][0], s: g.links[i][1], t: g.links[i][2], text: buildMessage(g, pair[0], pair[1]) };
+    }) : [];
+    job.busy = true; job.status = 'busy'; renderPub();
+    fetch('/api/links', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+      body: JSON.stringify({ owner: g.owner, items: items })
+    }).then(function (r) {
+      if (!r.ok) throw new Error('publish ' + r.status);
+      job.status = 'ok';
+      if (!job.again && !g.pub) { g.pub = true; save(); }
+    }).catch(function () { job.status = 'error'; }).then(function () {
+      job.busy = false; renderPub();
+      if (job.again) { job.again = false; publish(g); }
+    });
+  }
+
+  function schedulePublish(g) {
+    if (!g.owner) return;
+    var job = pubJob(g);
+    g.pub = false;
+    clearTimeout(job.timer);
+    job.timer = setTimeout(function () { publish(g); }, 800);
+  }
+
+  function publishPending() {
+    state.groups.forEach(function (g) { if (g.owner && !g.pub && !pubJob(g).busy) publish(g); });
   }
 
   function updateMessages() {
@@ -621,8 +777,8 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
       var text = buildMessage(g, r.giver, r.target);
       r.text = text;
       r.msg.textContent = text;
-      if (!r.ta.hidden) r.ta.value = text;
-      r.wa.href = 'https://wa.me/?text=' + encodeURIComponent(text);
+      r.bundle = bundleText(g, r.giver);
+      r.wa.href = 'https://wa.me/?text=' + encodeURIComponent(r.bundle);
     });
   }
 
@@ -639,13 +795,71 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     $('toggle-all').textContent = all ? 'Tout masquer' : 'Tout afficher';
   }
 
+  function formatWhen(iso) {
+    var d = iso ? new Date(iso) : null;
+    if (!d || isNaN(d)) return 'Date inconnue';
+    try {
+      return d.toLocaleString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    } catch (e) { return iso; }
+  }
+
+  function renderHistory() {
+    var g = group(), box = $('history');
+    box.textContent = '';
+    if (!g.history.length) {
+      box.append(el('p', { class: 'hint', text: 'Aucun tirage enregistré pour ce groupe.' }));
+      return;
+    }
+    var current = g.draw ? JSON.stringify(g.draw) : null;
+    g.history.forEach(function (h) {
+      var d = el('details', { class: 'hist' });
+      d.open = !!ui.histOpen[h.id];
+      d.addEventListener('toggle', function () { ui.histOpen[h.id] = d.open; });
+      var summary = el('summary', null, [el('span', { text: formatWhen(h.at) + ' · ' + h.pairs.length + ' participants' })]);
+      if (current && JSON.stringify(h.pairs) === current) summary.append(el('span', { class: 'badge', text: 'actuel' }));
+      d.append(summary);
+      var allShown = true;
+      h.pairs.forEach(function (p) {
+        var k = h.id + '\u0000' + p[0], shown = !!ui.histShown[k];
+        if (!shown) allShown = false;
+        d.append(el('div', { class: 'hist-row' }, [
+          el('strong', { text: p[0] }),
+          el('span', { class: 'secret' + (shown ? '' : ' blurred'), 'aria-hidden': String(!shown), text: '🎁 ' + p[1] }),
+          el('button', { class: 'ghost', type: 'button', text: shown ? 'Masquer' : 'Afficher',
+            'aria-label': (shown ? 'Masquer' : 'Afficher') + ' la personne tirée par ' + p[0],
+            onclick: function () { ui.histShown[k] = !shown; renderHistory(); } })
+        ]));
+      });
+      var actions = el('div', { class: 'row' }, [
+        el('button', { class: 'ghost', type: 'button', text: allShown ? 'Tout masquer' : 'Tout afficher', onclick: function () {
+          h.pairs.forEach(function (p) { ui.histShown[h.id + '\u0000' + p[0]] = !allShown; });
+          renderHistory();
+        } })
+      ]);
+      if (ui.histDelete === h.id) {
+        actions.append(
+          el('button', { class: 'danger', type: 'button', text: 'Oui, supprimer', onclick: function () {
+            g.history = g.history.filter(function (x) { return x.id !== h.id; });
+            ui.histDelete = null; save(); renderHistory();
+          } }),
+          el('button', { class: 'ghost', type: 'button', text: 'Annuler', onclick: function () { ui.histDelete = null; renderHistory(); } })
+        );
+      } else {
+        actions.append(el('button', { class: 'danger', type: 'button', text: 'Supprimer de l\'historique',
+          onclick: function () { ui.histDelete = h.id; renderHistory(); } }));
+      }
+      d.append(actions);
+      box.append(d);
+    });
+  }
+
   function renderAll() {
-    renderTabs(); renderHead(); renderPeople(); renderExclusions(); renderDetails(); renderDrawError(); renderResults(false);
+    renderTabs(); renderHead(); renderPeople(); renderExclusions(); renderDetails(); renderDrawError(); renderResults(false); renderHistory();
   }
 
   /* ---------- Actions ---------- */
 
-  function resetUi() { ui.mode = null; ui.revealed = {}; ui.peopleError = ''; ui.drawError = ''; }
+  function resetUi() { ui.mode = null; ui.revealed = {}; ui.peopleError = ''; ui.drawError = ''; ui.histOpen = {}; ui.histShown = {}; ui.histDelete = null; }
 
   function switchGroup(id) {
     if (id === state.active) return;
@@ -663,13 +877,14 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
 
   function deleteGroup() {
     if (state.groups.length < 2) return;
-    var i = state.groups.indexOf(group());
+    var gone = group(), i = state.groups.indexOf(gone);
+    if (gone.owner) { gone.draw = null; gone.links = null; publish(gone); }   // ses liens s'éteignent
     state.groups.splice(i, 1);
     state.active = state.groups[Math.max(0, i - 1)].id;
     resetUi(); save(); renderAll();
   }
 
-  function clearDraw(g) { g.draw = null; ui.revealed = {}; }
+  function clearDraw(g) { g.draw = null; g.links = null; ui.revealed = {}; schedulePublish(g); }
 
   function addPerson(raw) {
     var g = group(), name = raw.trim().replace(/\s+/g, ' ');
@@ -683,7 +898,7 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     g.people.push(name);
     clearDraw(g);
     ui.peopleError = ''; ui.drawError = '';
-    save(); renderTabs(); renderPeople(); renderExclusions(); renderDrawError(); renderResults(false);
+    save(); renderTabs(); renderPeople(); renderExclusions(); renderDrawError(); renderResults(false); renderHistory();
     return true;
   }
 
@@ -693,7 +908,7 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     g.exclusions = g.exclusions.filter(function (x) { return x.a !== name && x.b !== name; });
     clearDraw(g);
     ui.peopleError = ''; ui.drawError = '';
-    save(); renderTabs(); renderPeople(); renderExclusions(); renderDrawError(); renderResults(false);
+    save(); renderTabs(); renderPeople(); renderExclusions(); renderDrawError(); renderResults(false); renderHistory();
   }
 
   function exclusionsChanged() {
@@ -701,7 +916,7 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     ui.drawError = '';
     // Un tirage qui ne respecte plus les exclusions n'a plus de sens : on l'efface.
     if (g.draw && !drawIsValid(g)) clearDraw(g);
-    save(); renderExclusions(); renderDrawError(); renderResults(false);
+    save(); renderExclusions(); renderDrawError(); renderResults(false); renderHistory();
   }
 
   function launchDraw() {
@@ -718,26 +933,29 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
       return;
     }
     g.draw = d; ui.revealed = {}; ui.drawError = '';
-    save(); renderDrawError(); renderResults(true);
+    makeLinks(g);
+    g.history.unshift({ id: uid(), at: new Date().toISOString(), pairs: d });
+    if (g.history.length > MAX_HISTORY) g.history.length = MAX_HISTORY;
+    save(); renderDrawError(); renderResults(true); renderHistory();
+    publish(g);
     var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     $('results').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
   }
 
-  function copyMessage(ref, btn) {
+  function copyText(text, ref, btn, label) {
     function fallback() {
       ref.ta.hidden = false;
-      ref.ta.value = ref.text;
+      ref.ta.value = text;
       ref.ta.focus();
       ref.ta.select();
     }
     try {
-      navigator.clipboard.writeText(ref.text).then(function () {
+      navigator.clipboard.writeText(text).then(function () {
         btn.textContent = 'Copié ✓';
-        setTimeout(function () { btn.textContent = 'Copier'; }, 1800);
+        setTimeout(function () { btn.textContent = label; }, 1800);
       }, fallback);
     } catch (e) { fallback(); }
   }
-
 
   /* ---------- Synchronisation entre appareils ---------- */
 
@@ -804,7 +1022,7 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     if (!groups.some(function (g) { return g.id === state.active; })) state.active = groups[0].id;
     sync.rev = remote.rev; sync.dirty = false; saveSync();
     lastSynced = snapshot();
-    persist(); resetUi(); renderAll();
+    persist(); resetUi(); renderAll(); publishPending();
     return true;
   }
 
@@ -951,8 +1169,10 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
 
   ['budget', 'date', 'orga', 'template'].forEach(function (id) {
     var handler = function () {
-      group()[id] = $(id).value;
-      save(); updateMessages();
+      var g = group();
+      if (g[id] === $(id).value) return;
+      g[id] = $(id).value;
+      schedulePublish(g); save(); updateMessages();
     };
     $(id).addEventListener('input', handler);
     $(id).addEventListener('change', handler);
@@ -961,7 +1181,7 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
   $('reset-template').addEventListener('click', function () {
     group().template = DEFAULT_TEMPLATE;
     $('template').value = DEFAULT_TEMPLATE;
-    save(); updateMessages();
+    schedulePublish(group()); save(); updateMessages();
   });
 
   $('draw-btn').addEventListener('click', launchDraw);
@@ -975,6 +1195,7 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
 
   renderAll();
   renderSync();
+  publishPending();
   if (sync) pull();
 })();
 </script>

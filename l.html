@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secret Santa</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#c8102e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c8102e'/%3E%3Crect x='7' y='14' width='18' height='12' rx='2' fill='%23fff'/%3E%3Crect x='5' y='10' width='22' height='5' rx='1.5' fill='%23fff'/%3E%3Crect x='14' y='10' width='4' height='16' fill='%23e8b23a'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --red: #c8102e; --red-dark: #a00d25; --green: #1d5a3c; --gold: #e8b23a;
+  --bg: #fbf6ee; --card: #ffffff; --text: #2a2320; --muted: #6b5f58; --line: #e6dccf;
+  --field: #ffffff; --tag: #fffaf0; --mine: #1d5a3c; --mine-text: #ffffff; --theirs: #f4ead9;
+  --focus: #1d5a3c; --danger: #b00d26;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #171311; --card: #221c19; --text: #f3ece4; --muted: #b5a99f; --line: #3a302b;
+    --field: #1b1614; --tag: #2a2420; --mine: #2b7a53; --theirs: #33291f;
+    --focus: #e8b23a; --danger: #ff8a9b;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; height: 100%; }
+body {
+  margin: 0; min-height: 100%; display: flex; flex-direction: column;
+  background: var(--bg); color: var(--text);
+  font-family: "Nunito", system-ui, sans-serif; font-size: 16px; line-height: 1.5;
+}
+h1, h2 { font-family: "Baloo 2", "Nunito", system-ui, sans-serif; line-height: 1.15; margin: 0; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.banner { background: var(--red); color: #fff; padding: 14px 16px; }
+.banner-in { max-width: 640px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
+.banner h1 { font-size: 1.5rem; }
+.wrap { width: 100%; max-width: 640px; margin: 0 auto; padding: 16px; flex: 1; display: flex; flex-direction: column; }
+.note { color: var(--muted); margin: 0 0 12px; }
+.error { color: var(--danger); font-weight: 700; }
+button {
+  min-height: 44px; padding: 0 18px; border: 2px solid transparent; border-radius: 12px;
+  font: 700 1rem "Nunito", sans-serif; cursor: pointer;
+}
+.primary { background: var(--red); color: #fff; }
+.primary:hover { background: var(--red-dark); }
+.gold { background: var(--gold); color: #2a2320; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Tirage */
+.reveal { background: var(--green); border-radius: 18px; padding: 22px 16px; --focus: #e8b23a; }
+.tag {
+  position: relative; background: var(--tag); color: var(--text);
+  border-radius: 34px 34px 16px 16px; padding: 46px 18px 20px;
+  box-shadow: 0 0 0 2px var(--gold) inset, 0 6px 14px rgba(0,0,0,.25);
+}
+.tag::before {
+  content: ""; position: absolute; top: 14px; left: 50%; width: 18px; height: 18px; margin-left: -9px;
+  border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--gold);
+}
+.tag p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; font-size: 1.08rem; }
+.tag .closed { text-align: center; display: grid; gap: 14px; justify-items: center; }
+@keyframes pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+.tag p.shown { animation: pop .35s ease-out both; }
+
+/* Chat */
+.chat { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.messages { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 4px 0 14px; }
+.bubble {
+  max-width: 82%; padding: 9px 13px; border-radius: 16px;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.bubble.mine { align-self: flex-end; background: var(--mine); color: var(--mine-text, #fff); border-bottom-right-radius: 5px; }
+.bubble.theirs { align-self: flex-start; background: var(--theirs); border-bottom-left-radius: 5px; }
+.bubble time { display: block; font-size: .75rem; opacity: .75; margin-top: 2px; }
+.empty { color: var(--muted); text-align: center; margin: 24px 0; }
+.composer {
+  position: sticky; bottom: 0; background: var(--bg);
+  display: flex; gap: 8px; align-items: flex-end; padding: 10px 0 calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+textarea {
+  flex: 1; min-height: 44px; max-height: 160px; padding: 9px 12px; resize: none;
+  border: 2px solid var(--line); border-radius: 12px; background: var(--field); color: var(--text);
+  font: 400 16px "Nunito", sans-serif; line-height: 1.4;
+}
+@media (prefers-reduced-motion: reduce) { .tag p.shown { animation: none; } }
+</style>
+</head>
+<body>
+
+<header class="banner">
+  <div class="banner-in">
+    <svg width="36" height="36" viewBox="0 0 48 48" aria-hidden="true">
+      <rect x="8" y="21" width="32" height="21" rx="3" fill="#fff"/>
+      <rect x="5" y="14" width="38" height="9" rx="2.5" fill="#fff"/>
+      <rect x="21" y="14" width="6" height="28" fill="#e8b23a"/>
+      <path d="M24 14c-3-7-12-8-12-3s8 4 12 3zm0 0c3-7 12-8 12-3s-8 4-12 3z" fill="none" stroke="#e8b23a" stroke-width="3" stroke-linejoin="round"/>
+    </svg>
+    <h1 id="title">Secret Santa</h1>
+  </div>
+</header>
+
+<main class="wrap">
+  <p class="note" id="status" role="status">Chargement…</p>
+
+  <section class="reveal" id="reveal" hidden>
+    <div class="tag">
+      <div class="closed" id="closed">
+        <p>Ton tirage est prêt. Vérifie que personne ne regarde ton écran !</p>
+        <button class="gold" type="button" id="open">Découvrir</button>
+      </div>
+      <p id="reveal-text" hidden></p>
+    </div>
+  </section>
+
+  <section class="chat" id="chat" hidden>
+    <p class="note" id="chat-note"></p>
+    <div class="messages" id="messages" aria-live="polite"></div>
+    <form class="composer" id="composer">
+      <textarea id="input" rows="1" maxlength="1000" placeholder="Ton message…" aria-label="Ton message"></textarea>
+      <button class="primary" type="submit" id="send">Envoyer</button>
+    </form>
+    <p class="error" id="send-error" role="alert" hidden></p>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var token = location.hash.replace(/^#/, '');
+  var POLL_MS = 8000;
+  var lastCount = -1, timer = null, sending = false;
+
+  function fail(text) {
+    $('status').hidden = false;
+    $('status').className = 'note error';
+    $('status').textContent = text;
+  }
+
+  function request(method, body) {
+    return fetch('/api/links?t=' + encodeURIComponent(token), {
+      method: method, cache: 'no-store',
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (r) {
+      return r.json().then(function (j) { return { status: r.status, body: j }; },
+        function () { return { status: r.status, body: null }; });
+    });
+  }
+
+  function formatWhen(iso) {
+    var d = new Date(iso);
+    if (isNaN(d)) return '';
+    try { return d.toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+    catch (e) { return ''; }
+  }
+
+  function showReveal(data) {
+    $('status').hidden = true;
+    $('title').textContent = 'Ton tirage';
+    $('reveal-text').textContent = data.text;
+    $('reveal').hidden = false;
+    $('open').addEventListener('click', function () {
+      $('closed').hidden = true;
+      $('reveal-text').hidden = false;
+      $('reveal-text').className = 'shown';
+    });
+  }
+
+  function renderMessages(list) {
+    if (list.length === lastCount) return;
+    var box = $('messages');
+    var nearBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 120;
+    var first = lastCount < 0;
+    lastCount = list.length;
+    box.textContent = '';
+    if (!list.length) {
+      var e = document.createElement('p');
+      e.className = 'empty';
+      e.textContent = 'Aucun message pour l\'instant. Écris le premier !';
+      box.append(e);
+      return;
+    }
+    list.forEach(function (m) {
+      var b = document.createElement('div');
+      b.className = 'bubble ' + (m.mine ? 'mine' : 'theirs');
+      b.textContent = m.body;
+      var t = document.createElement('time');
+      t.textContent = (m.mine ? 'Toi · ' : '') + formatWhen(m.at);
+      b.append(t);
+      box.append(b);
+    });
+    if (first || nearBottom) window.scrollTo(0, document.documentElement.scrollHeight);
+  }
+
+  function showChat(data) {
+    $('status').hidden = true;
+    $('title').textContent = 'Chat anonyme';
+    $('chat-note').textContent = data.side === 'santa'
+      ? 'Tu écris à la personne à qui tu offres un cadeau. Elle ne sait pas qui tu es : ne signe pas !'
+      : 'Tu écris à ton Père Noël secret. Tu ne sais pas qui c\'est, mais lui sait qui tu es.';
+    $('chat').hidden = false;
+    renderMessages(data.messages);
+    schedule();
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    if (document.visibilityState === 'visible') timer = setTimeout(poll, POLL_MS);
+  }
+
+  function poll() {
+    if (sending) { schedule(); return; }
+    request('GET').then(function (r) {
+      if (r.status === 200 && r.body.kind === 'chat') renderMessages(r.body.messages);
+      else if (r.status === 404) { clearTimeout(timer); $('chat').hidden = true; fail('Ce lien n\'est plus valable : le tirage a été refait.'); return; }
+      schedule();
+    }, schedule);
+  }
+
+  function autoGrow() {
+    var t = $('input');
+    t.style.height = 'auto';
+    t.style.height = Math.min(t.scrollHeight + 4, 160) + 'px';
+  }
+
+  $('input').addEventListener('input', autoGrow);
+  $('composer').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var text = $('input').value.trim();
+    if (!text || sending) return;
+    sending = true;
+    $('send').disabled = true;
+    $('send-error').hidden = true;
+    request('POST', { body: text }).then(function (r) {
+      if (r.status !== 200) throw new Error('send ' + r.status);
+      $('input').value = '';
+      autoGrow();
+      renderMessages(r.body.messages);
+      window.scrollTo(0, document.documentElement.scrollHeight);
+    }).catch(function () {
+      $('send-error').hidden = false;
+      $('send-error').textContent = 'Message non envoyé. Vérifie ta connexion et réessaie.';
+    }).then(function () {
+      sending = false;
+      $('send').disabled = false;
+      schedule();
+    });
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (!$('chat').hidden && document.visibilityState === 'visible') poll();
+  });
+
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) {
+    fail('Ce lien est incomplet. Recopie-le en entier.');
+    return;
+  }
+  request('GET').then(function (r) {
+    if (r.status === 404) fail('Ce lien n\'est plus valable : le tirage a peut-être été refait.');
+    else if (r.status !== 200) throw new Error('load ' + r.status);
+    else if (r.body.kind === 'reveal') showReveal(r.body);
+    else showChat(r.body);
+  }).catch(function () { fail('Impossible de charger la page. Vérifie ta connexion et recharge.'); });
+})();
+</script>
+</body>
+</html>
