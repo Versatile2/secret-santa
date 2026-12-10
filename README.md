@@ -11,6 +11,8 @@ tirage au sort et messages prêts à copier ou à envoyer par WhatsApp.
 - Après un tirage, chaque personne reçoit le lien de sa page perso (`l.html`, servie par `api/page.js`). À la
   première visite elle choisit un code à 4 chiffres, redemandé ensuite. Trois onglets : son tirage, écrire
   anonymement à la personne tirée, lire les messages de son Père Noël secret (lecture seule, aucun nom).
+  Le code n'est ni envoyé ni stocké en clair : le navigateur n'en transmet qu'une empreinte SHA-256, que le
+  serveur re-hache avec un sel et un secret (`PIN_PEPPER`).
   5 essais de code, puis 15 min d'attente ; 10 échecs bloquent la page jusqu'à réinitialisation par l'organisateur.
   Refaire le tirage ou modifier les participants désactive les anciennes pages et efface leurs messages.
 - Récap du tirage pour l'organisateur (masqué par défaut) et historique des tirages par groupe, flouté par défaut, pour vérifier plus tard qui offre à qui.

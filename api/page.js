@@ -5,7 +5,7 @@
 //   POST /api/page  { action: 'reset', owner, t }          efface le code d'une page
 // Participant (jeton `t` de sa page, jamais dans l'URL de la requête) :
 //   POST /api/page  { action: 'state', t }                 -> { state: 'new' | 'locked' }  (aucun contenu)
-//   POST /api/page  { action: 'setpin', t, pin }           première visite uniquement
+//   POST /api/page  { action: 'setpin', t, pin }           première visite uniquement (pin = empreinte du code)
 //   POST /api/page  { action: 'open', t, pin }             -> { session, content }
 //   POST /api/page  { action: 'read', t, session }         -> { content }
 //   POST /api/page  { action: 'send', t, session, body }   message anonyme vers la personne tirée
@@ -16,7 +16,8 @@ const crypto = require('crypto');
 const { neon } = require('@neondatabase/serverless');
 
 const TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
-const PIN = /^\d{4}$/;
+// Le navigateur n'envoie jamais le code lui-même, seulement son empreinte SHA-256 (liée au jeton de la page).
+const PIN = /^[0-9a-f]{64}$/;
 const MAX_ITEMS = 200, MAX_TEXT = 4000, MAX_MESSAGE = 1000, MAX_ROOM_MESSAGES = 1000;
 const TRIES_PER_ROUND = 5, MAX_FAILS = 10, LOCK_MINUTES = 15;
 let ready = null;
@@ -44,8 +45,10 @@ function setup(sql) {
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const roomOf = (token) => sha('room:' + token);
-const hashPin = (salt, pin) => crypto.createHmac('sha256', salt).update(pin).digest('hex');
-const serverKey = () => sha('session-key:' + process.env.DATABASE_URL);
+// Secret connu du serveur seul (PIN_PEPPER) : la base ne suffit pas à retrouver un code.
+const pepper = () => process.env.PIN_PEPPER || sha('pepper:' + process.env.DATABASE_URL);
+const hashPin = (salt, pin) => crypto.createHmac('sha256', pepper()).update(salt + ':' + pin).digest('hex');
+const serverKey = () => sha('session-key:' + pepper());
 // Jeton de session : dépend du code, donc invalidé dès que le code est réinitialisé.
 const sessionOf = (row) => crypto.createHmac('sha256', serverKey()).update(row.token + ':' + row.pin_hash).digest('hex');
 

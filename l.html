@@ -187,6 +187,14 @@ textarea {
     });
   }
 
+  // Le code ne quitte jamais l'appareil : on n'envoie que son empreinte, propre à cette page.
+  function pinDigest(pin) {
+    var bytes = new TextEncoder().encode('secret-santa-pin:' + token + ':' + pin);
+    return crypto.subtle.digest('SHA-256', bytes).then(function (buf) {
+      return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    });
+  }
+
   function show(id) {
     ['status', 'pin-form', 'app'].forEach(function (x) { $(x).hidden = x !== id; });
   }
@@ -230,7 +238,9 @@ textarea {
     if (!/^\d{4}$/.test(pin)) { pinError('Le code doit faire exactement 4 chiffres.'); return; }
     if (mode === 'new' && pin !== $('pin2').value) { pinError('Les deux codes ne sont pas identiques.'); return; }
     busy = true; $('pin-submit').disabled = true; pinError('');
-    post({ action: mode === 'new' ? 'setpin' : 'open', pin: pin }).then(function (r) {
+    var action = mode === 'new' ? 'setpin' : 'open';
+    $('pin').value = ''; $('pin2').value = '';
+    pinDigest(pin).then(function (digest) { return post({ action: action, pin: digest }); }).then(function (r) {
       var b = r.body;
       if (r.status === 200) { session = b.session; openApp(b.content); }
       else if (r.status === 404) fail('Ce lien n\'est plus valable : le tirage a peut-être été refait.');
