@@ -5,8 +5,8 @@ tirage au sort et messages prêts à copier ou à envoyer par WhatsApp.
 
 - Une page statique : `index.html` (HTML + CSS + JS, sans framework ni build).
 - Les données sont enregistrées dans le `localStorage` du navigateur.
-- Synchronisation optionnelle entre appareils : on choisit un « code de synchro » et on le saisit sur chaque
-  appareil. `api/sync.js` (fonction Vercel) stocke alors les groupes dans une base Postgres Neon, sous
+- Espace organisateur verrouillé : un « code admin » (8 caractères min.) est demandé à chaque ouverture. Le même
+  code, saisi sur un autre appareil, y ramène les groupes. `api/sync.js` (fonction Vercel) stocke alors les groupes dans une base Postgres Neon, sous
   l'empreinte SHA-256 du code. Si deux appareils écrivent en même temps, le premier arrivé l'emporte.
 - Après un tirage, chaque personne reçoit le lien de sa page perso (`l.html`, servie par `api/page.js`). À la
   première visite elle choisit un code à 4 chiffres, redemandé ensuite. Trois onglets : son tirage, écrire

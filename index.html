@@ -234,13 +234,18 @@ code { background: var(--chip); border-radius: 6px; padding: 1px 5px; font-size:
 .secret.blurred { filter: blur(6px); user-select: none; -webkit-user-select: none; }
 .hist .row { margin: 10px 0 14px; }
 @media (prefers-reduced-motion: reduce) { .secret { transition: none; } }
+/* Écran de verrouillage : tant que le code admin n'est pas saisi, rien d'autre n'est affiché. */
+body.locked > :not(header):not(#gate) { display: none !important; }
+body:not(.locked) > #gate { display: none; }
+#gate { max-width: 520px; margin: 0 auto; padding: 24px 16px; }
+.linklike { min-height: 44px; padding: 0; background: none; border: 0; color: var(--muted); text-decoration: underline; font-weight: 600; }
 .sync-status { font-weight: 700; margin: 0 0 10px; }
 .sync-box p { margin: 0 0 10px; }
 
 footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(--muted); font-size: .9rem; text-align: center; }
 </style>
 </head>
-<body>
+<body class="locked">
 
 <header class="banner">
   <div class="banner-in">
@@ -256,6 +261,13 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     </div>
   </div>
 </header>
+
+<div id="gate">
+  <section class="card">
+    <h2>Espace organisateur</h2>
+    <div class="sync-box" id="gate-box"></div>
+  </section>
+</div>
 
 <nav class="tabs" aria-label="Groupes">
   <div class="tabs-in" id="tabs" role="tablist"></div>
@@ -329,12 +341,12 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     <div id="history"></div>
   </section>
   <section class="card">
-    <h2>Synchronisation</h2>
+    <h2>Code admin et synchronisation</h2>
     <div class="sync-box" id="sync-box"></div>
   </section>
 </div>
 
-<footer>Sans synchronisation, tout reste dans ce navigateur.</footer>
+<footer>Tes groupes sont protégés par ton code admin et synchronisés entre tes appareils.</footer>
 
 <script>
 (function () {
@@ -896,6 +908,7 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
   }
 
   function renderAll() {
+    if (!unlocked) return;   // rien n'est affiché tant que le code admin n'est pas saisi
     renderTabs(); renderHead(); renderPeople(); renderExclusions(); renderDetails(); renderDrawError(); renderResults(false); renderHistory();
   }
 
@@ -1003,7 +1016,8 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
 
   var SYNC_KEY = 'secret-santa-sync';
   var sync = loadSync();                 // { key, rev, dirty } ou null
-  var syncUi = { status: '', error: '', busy: false, choice: null };
+  var syncUi = { status: '', error: '', busy: false, choice: null, confirm: null, wipe: false };
+  var unlocked = false;
   var pushTimer = null, pushing = false, pushAgain = false;
   var lastSynced = sync && !sync.dirty ? snapshot() : null;
 
@@ -1110,27 +1124,37 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     }).catch(function () { setStatus('offline'); });
   }
 
+  function unlock() {
+    unlocked = true;
+    document.body.classList.remove('locked');
+    resetUi(); renderAll(); renderSync(); publishPending();
+    window.scrollTo(0, 0);
+  }
+
   function startSync(key, remote, keepLocal) {
     sync = { key: key, rev: remote ? remote.rev : 0, dirty: true };
     saveSync();
-    syncUi.choice = null; syncUi.error = ''; syncUi.busy = false;
+    syncUi.choice = null; syncUi.confirm = null; syncUi.error = ''; syncUi.busy = false;
     lastSynced = null;
-    if (remote && !keepLocal && adopt(remote)) { renderSync(); setStatus('ok'); return; }
-    renderSync(); push();
+    var adopted = remote && !keepLocal && adopt(remote);
+    unlock();
+    if (adopted) setStatus('ok'); else push();
   }
 
+  // Première saisie sur cet appareil : le code ouvre un espace existant, ou en crée un nouveau.
   function enableSync(code) {
     syncUi.error = '';
-    if (code.length < 8) { syncUi.error = 'Choisis un code d\'au moins 8 caractères.'; renderSync(); return; }
-    if (!window.crypto || !crypto.subtle || !window.fetch) { syncUi.error = 'Ce navigateur ne permet pas la synchronisation.'; renderSync(); return; }
+    if (code.length < 8) { syncUi.error = 'Le code admin fait au moins 8 caractères.'; renderSync(); return; }
+    if (!window.crypto || !crypto.subtle || !window.fetch) { syncUi.error = 'Ce navigateur n\'est pas compatible.'; renderSync(); return; }
     syncUi.busy = true; renderSync();
     hashCode(code).then(function (key) {
       return api('GET', key).then(function (r) {
-        if (r.status === 404) { startSync(key, null, true); return; }
+        syncUi.busy = false;
+        if (r.status === 404) { syncUi.confirm = { key: key }; renderSync(); return; }   // nouveau code : à confirmer
         if (r.status !== 200) throw new Error('sync ' + r.status);
         var hasLocal = state.groups.some(function (g) { return g.people.length > 0; });
         if (!hasLocal) { startSync(key, r.body, false); return; }
-        syncUi.busy = false; syncUi.choice = { key: key, remote: r.body };
+        syncUi.choice = { key: key, remote: r.body };
         renderSync();
       });
     }).catch(function () {
@@ -1139,58 +1163,132 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     });
   }
 
-  function disableSync() {
-    clearTimeout(pushTimer); pushTimer = null;
-    sync = null; saveSync();
-    syncUi = { status: '', error: '', busy: false, choice: null };
-    renderSync();
+  // Ouverture sur un appareil déjà configuré : vérification locale, sans réseau.
+  function tryUnlock(code) {
+    if (!window.crypto || !crypto.subtle) { syncUi.error = 'Ce navigateur n\'est pas compatible.'; renderSync(); return; }
+    hashCode(code).then(function (key) {
+      if (key !== sync.key) { syncUi.error = 'Code incorrect.'; renderSync(); return; }
+      syncUi.error = '';
+      unlock(); pull();
+    }, function () { syncUi.error = 'Vérification impossible.'; renderSync(); });
+  }
+
+  function wipeDevice() {
+    try { localStorage.removeItem(KEY); localStorage.removeItem(SYNC_KEY); } catch (e) { /* ignoré */ }
+    location.reload();
+  }
+
+  function codeInput(label) {
+    return el('input', { type: 'password', maxlength: '80', placeholder: label, 'aria-label': label,
+      autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' });
   }
 
   function renderSync() {
-    var box = $('sync-box');
-    box.textContent = '';
-    if (sync) {
+    var box = $(unlocked ? 'sync-box' : 'gate-box');
+    $('sync-box').textContent = ''; $('gate-box').textContent = '';
+    var input;
+
+    if (unlocked) {
+      box.append(el('p', { class: 'sync-status', id: 'sync-status', role: 'status', text: STATUS[syncUi.status] || '' }));
+      if (syncUi.wipe) {
+        box.append(
+          el('p', { class: 'confirm', text: 'Retirer tes groupes de cet appareil ? Ils restent enregistrés : tu les retrouveras avec ton code admin.' }),
+          el('div', { class: 'row' }, [
+            el('button', { class: 'danger', type: 'button', text: 'Oui, me déconnecter', onclick: function () {
+              if (sync.dirty || pushing || pushTimer) { syncUi.wipe = false; renderSync(); setStatus('offline'); push(); return; }
+              wipeDevice();
+            } }),
+            el('button', { class: 'ghost', type: 'button', text: 'Annuler', onclick: function () { syncUi.wipe = false; renderSync(); } })
+          ])
+        );
+        return;
+      }
       box.append(
-        el('p', { class: 'sync-status', id: 'sync-status', role: 'status', text: STATUS[syncUi.status] || '' }),
-        el('p', { class: 'hint', text: 'Saisis le même code sur un autre appareil pour y retrouver tes groupes et tes tirages.' }),
+        el('p', { class: 'hint', text: 'Sur un autre appareil, ouvre ce site et saisis ton code admin pour retrouver tes groupes et tes tirages.' }),
         el('div', { class: 'row' }, [
+          el('button', { class: 'primary', type: 'button', text: 'Verrouiller', onclick: function () { location.reload(); } }),
           el('button', { class: 'ghost', type: 'button', text: 'Synchroniser maintenant', onclick: pull }),
-          el('button', { class: 'ghost', type: 'button', text: 'Arrêter sur cet appareil', onclick: disableSync })
+          el('button', { class: 'ghost', type: 'button', text: 'Se déconnecter de cet appareil', onclick: function () { syncUi.wipe = true; renderSync(); } })
         ])
       );
       return;
     }
+
+    if (sync) {                                   // appareil déjà configuré : on demande le code
+      if (syncUi.wipe) {
+        box.append(
+          el('p', { class: 'confirm', text: 'Le code ne peut pas être retrouvé. Effacer les groupes de cet appareil et repartir de zéro ?' }),
+          el('div', { class: 'row' }, [
+            el('button', { class: 'danger', type: 'button', text: 'Oui, tout effacer ici', onclick: wipeDevice }),
+            el('button', { class: 'ghost', type: 'button', text: 'Annuler', onclick: function () { syncUi.wipe = false; renderSync(); } })
+          ])
+        );
+        return;
+      }
+      input = codeInput('Code admin');
+      box.append(
+        el('p', { text: 'Entre ton code admin pour ouvrir tes groupes et tes tirages.' }),
+        el('form', { class: 'row', onsubmit: function (e) { e.preventDefault(); tryUnlock(input.value.trim()); } }, [
+          input, el('button', { class: 'primary', type: 'submit', text: 'Ouvrir' })
+        ])
+      );
+      if (syncUi.error) box.append(el('p', { class: 'error', role: 'alert', text: syncUi.error }));
+      box.append(el('button', { class: 'linklike', type: 'button', text: 'Code oublié ?', onclick: function () { syncUi.wipe = true; syncUi.error = ''; renderSync(); } }));
+      if (syncUi.error) input.focus();
+      return;
+    }
+
     if (syncUi.choice) {
       var c = syncUi.choice;
       box.append(
-        el('p', { class: 'confirm', text: 'Ce code contient déjà des données, et cet appareil aussi. Lesquelles garder ?' }),
+        el('p', { class: 'confirm', text: 'Ce code contient déjà des groupes, et cet appareil aussi. Lesquels garder ?' }),
         el('div', { class: 'row' }, [
-          el('button', { class: 'primary', type: 'button', text: 'Récupérer celles du code', onclick: function () { startSync(c.key, c.remote, false); } }),
-          el('button', { class: 'danger', type: 'button', text: 'Garder celles de cet appareil', onclick: function () { startSync(c.key, c.remote, true); } }),
+          el('button', { class: 'primary', type: 'button', text: 'Récupérer ceux du code', onclick: function () { startSync(c.key, c.remote, false); } }),
+          el('button', { class: 'danger', type: 'button', text: 'Garder ceux de cet appareil', onclick: function () { startSync(c.key, c.remote, true); } }),
           el('button', { class: 'ghost', type: 'button', text: 'Annuler', onclick: function () { syncUi.choice = null; renderSync(); } })
         ])
       );
       return;
     }
-    var input = el('input', { type: 'text', maxlength: '80', placeholder: 'Code de synchro (8 caractères min.)',
-      'aria-label': 'Code de synchro', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' });
+
+    if (syncUi.confirm) {                         // code inconnu : c'est une création, on le fait retaper
+      var k = syncUi.confirm.key;
+      input = codeInput('Retape ton code admin');
+      box.append(
+        el('p', { class: 'confirm', text: 'Ce code n\'existe pas encore : tu crées un nouvel espace organisateur.' }),
+        el('p', { text: 'Retape-le pour confirmer, et note-le quelque part : il ne peut pas être retrouvé.' }),
+        el('form', { class: 'row', onsubmit: function (e) {
+          e.preventDefault();
+          hashCode(input.value.trim()).then(function (key2) {
+            if (key2 !== k) { syncUi.error = 'Les deux codes ne sont pas identiques.'; renderSync(); return; }
+            startSync(k, null, true);
+          });
+        } }, [input, el('button', { class: 'primary', type: 'submit', text: 'Créer mon espace' })]),
+        el('button', { class: 'linklike', type: 'button', text: 'Je me suis trompé de code', onclick: function () { syncUi.confirm = null; syncUi.error = ''; renderSync(); } })
+      );
+      if (syncUi.error) box.append(el('p', { class: 'error', role: 'alert', text: syncUi.error }));
+      input.focus();
+      return;
+    }
+
+    input = codeInput('Code admin (8 caractères min.)');
     box.append(
-      el('p', { text: 'Choisis un code secret et saisis-le sur chacun de tes appareils : ils partageront les mêmes groupes et tirages.' }),
+      el('p', { text: 'Entre ton code admin. Première fois ? Choisis-en un : il te sera demandé à chaque ouverture, sur tous tes appareils.' }),
       el('form', { class: 'row', onsubmit: function (e) { e.preventDefault(); enableSync(input.value.trim()); } }, [
         input,
-        el('button', { class: 'primary', type: 'submit', text: syncUi.busy ? 'Connexion…' : 'Activer', disabled: syncUi.busy })
+        el('button', { class: 'primary', type: 'submit', text: syncUi.busy ? 'Connexion…' : 'Continuer', disabled: syncUi.busy })
       ]),
-      el('p', { class: 'hint', text: 'Toute personne qui connaît ce code peut voir et modifier les tirages : choisis-le long et garde-le pour toi.' })
+      el('p', { class: 'hint', text: 'Toute personne qui connaît ce code peut voir et modifier tes tirages : choisis-le long et garde-le pour toi.' })
     );
     if (syncUi.error) box.append(el('p', { class: 'error', role: 'alert', text: syncUi.error }));
   }
 
   document.addEventListener('visibilitychange', function () {
-    if (!sync) return;
+    if (!sync || !unlocked) return;
     if (document.visibilityState === 'visible') pull();
     else if (pushTimer) push();
   });
-  window.addEventListener('online', function () { if (sync) pull(); });
+  window.addEventListener('online', function () { if (sync && unlocked) pull(); });
 
   /* ---------- Écouteurs ---------- */
 
@@ -1235,10 +1333,7 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     updateReveal();
   });
 
-  renderAll();
-  renderSync();
-  publishPending();
-  if (sync) pull();
+  renderSync();   // l'app reste verrouillée jusqu'à la saisie du code admin
 })();
 </script>
 </body>
