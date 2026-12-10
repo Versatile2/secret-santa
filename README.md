@@ -9,8 +9,8 @@ tirage au sort et messages prêts à copier ou à envoyer par WhatsApp.
   code, saisi sur un autre appareil, y ramène les groupes. `api/sync.js` (fonction Vercel) stocke alors les groupes dans une base Postgres Neon, sous
   l'empreinte SHA-256 du code. Si deux appareils écrivent en même temps, le premier arrivé l'emporte.
 - Après un tirage, chaque personne reçoit le lien de sa page perso (`l.html`, servie par `api/page.js`). À la
-  première visite elle choisit un code à 4 chiffres, redemandé ensuite. Trois onglets : son tirage, écrire
-  anonymement à la personne tirée, lire les messages de son Père Noël secret (lecture seule, aucun nom).
+  première visite elle choisit un code à 4 chiffres, redemandé ensuite. Trois onglets : son tirage, une
+  conversation anonyme avec la personne tirée, une conversation avec son Père Noël secret (aucun nom affiché).
   Le code n'est ni envoyé ni stocké en clair : le navigateur n'en transmet qu'une empreinte SHA-256, que le
   serveur re-hache avec un sel et un secret (`PIN_PEPPER`).
   5 essais de code, puis 15 min d'attente ; 10 échecs bloquent la page jusqu'à réinitialisation par l'organisateur.

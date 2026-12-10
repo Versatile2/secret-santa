@@ -8,7 +8,8 @@
 //   POST /api/page  { action: 'setpin', t, pin }           première visite uniquement (pin = empreinte du code)
 //   POST /api/page  { action: 'open', t, pin }             -> { session, content }
 //   POST /api/page  { action: 'read', t, session }         -> { content }
-//   POST /api/page  { action: 'send', t, session, body }   message anonyme vers la personne tirée
+//   POST /api/page  { action: 'send', t, session, to, body }   message dans une de ses 2 conversations
+//                                                              (to: 'out' = personne tirée, 'in' = son Père Noël)
 //
 // Toutes les requêtes SQL sont paramétrées (gabarits étiquetés de @neondatabase/serverless) : aucune valeur
 // reçue n'est jamais collée dans le texte d'une requête, et les identifiants sont validés par expression régulière.
@@ -61,11 +62,14 @@ function same(a, b) {
 }
 
 async function content(sql, row) {
-  const [sent, received] = await Promise.all([
-    sql`SELECT body, at FROM chat_messages WHERE room = ${row.room_out} ORDER BY id`,
-    sql`SELECT body, at FROM chat_messages WHERE room = ${row.room_in} ORDER BY id`,
+  // Deux conversations : `out` avec la personne tirée (je suis son Père Noël), `in` avec mon Père Noël.
+  // On ne renvoie que le texte, l'heure et « c'est moi / c'est l'autre » : rien qui identifie l'autre.
+  const [out, inn] = await Promise.all([
+    sql`SELECT side, body, at FROM chat_messages WHERE room = ${row.room_out} ORDER BY id`,
+    sql`SELECT side, body, at FROM chat_messages WHERE room = ${row.room_in} ORDER BY id`,
   ]);
-  return { text: row.body, sent, received };
+  const view = (list, me) => list.map((m) => ({ mine: m.side === me, body: m.body, at: m.at }));
+  return { text: row.body, out: view(out, 'santa'), in: view(inn, 'target') };
 }
 
 async function publish(sql, body, res) {
@@ -199,9 +203,12 @@ module.exports = async (req, res) => {
       if (action === 'send') {
         const text = typeof body.body === 'string' ? body.body.replace(/\u0000/g, '').trim() : '';
         if (!text || text.length > MAX_MESSAGE) return res.status(400).json({ error: 'bad message' });
-        const count = await sql`SELECT count(*)::int AS n FROM chat_messages WHERE room = ${row.room_out}`;
+        if (body.to !== 'out' && body.to !== 'in') return res.status(400).json({ error: 'bad conversation' });
+        const room = body.to === 'out' ? row.room_out : row.room_in;
+        const side = body.to === 'out' ? 'santa' : 'target';
+        const count = await sql`SELECT count(*)::int AS n FROM chat_messages WHERE room = ${room}`;
         if (count[0].n >= MAX_ROOM_MESSAGES) return res.status(429).json({ error: 'full' });
-        await sql`INSERT INTO chat_messages (room, side, body) VALUES (${row.room_out}, 'santa', ${text})`;
+        await sql`INSERT INTO chat_messages (room, side, body) VALUES (${room}, ${side}, ${text})`;
       }
       return res.status(200).json({ content: await content(sql, row) });
     }

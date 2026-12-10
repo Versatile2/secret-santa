@@ -71,7 +71,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   background: var(--card); color: var(--text); white-space: nowrap;
 }
 .tab[aria-selected="true"] { background: var(--red); border-color: var(--red); color: #fff; }
-.tab .count { display: inline-block; min-width: 22px; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--chip); color: var(--text); font-size: .85rem; }
+.tab .count { display: inline-block; min-width: 22px; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--gold); color: #2a2320; font-size: .85rem; }
 .panel { flex: 1; display: flex; flex-direction: column; }
 
 /* Tirage */
@@ -142,27 +142,32 @@ textarea {
   <div id="app" hidden style="flex:1;display:flex;flex-direction:column">
     <div class="tabs" role="tablist" aria-label="Sections">
       <button class="tab" type="button" role="tab" id="tab-draw" aria-controls="panel-draw">🎁 Mon tirage</button>
-      <button class="tab" type="button" role="tab" id="tab-write" aria-controls="panel-write">💬 Écrire</button>
-      <button class="tab" type="button" role="tab" id="tab-inbox" aria-controls="panel-inbox">📬 Reçus <span class="count" id="inbox-count">0</span></button>
+      <button class="tab" type="button" role="tab" id="tab-out" aria-controls="panel-out">💬 Personne tirée <span class="count" id="count-out" hidden>0</span></button>
+      <button class="tab" type="button" role="tab" id="tab-in" aria-controls="panel-in">🎅 Mon Père Noël <span class="count" id="count-in" hidden>0</span></button>
     </div>
 
     <section class="panel" id="panel-draw" role="tabpanel" aria-labelledby="tab-draw">
       <div class="reveal"><div class="tag"><p id="draw-text"></p></div></div>
     </section>
 
-    <section class="panel" id="panel-write" role="tabpanel" aria-labelledby="tab-write" hidden>
-      <p class="note">Écris à la personne à qui tu offres un cadeau. Elle lira tes messages sans savoir qui tu es : ne signe pas !</p>
-      <div class="messages" id="sent"></div>
-      <form class="composer" id="composer">
-        <textarea id="input" rows="1" maxlength="1000" placeholder="Ton message…" aria-label="Ton message"></textarea>
-        <button class="primary" type="submit" id="send">Envoyer</button>
+    <section class="panel" id="panel-out" role="tabpanel" aria-labelledby="tab-out" hidden>
+      <p class="note">Ta conversation avec la personne à qui tu offres un cadeau. Elle ne sait pas qui tu es : ne signe pas !</p>
+      <div class="messages" id="list-out" aria-live="polite"></div>
+      <form class="composer" id="form-out">
+        <textarea id="input-out" rows="1" maxlength="1000" placeholder="Ton message…" aria-label="Ton message à la personne tirée"></textarea>
+        <button class="primary" type="submit" id="send-out">Envoyer</button>
       </form>
-      <p class="error" id="send-error" role="alert" hidden></p>
+      <p class="error" id="error-out" role="alert" hidden></p>
     </section>
 
-    <section class="panel" id="panel-inbox" role="tabpanel" aria-labelledby="tab-inbox" hidden>
-      <p class="note">Les messages de ton Père Noël secret arrivent ici. Impossible de savoir qui c'est !</p>
-      <div class="messages" id="received" aria-live="polite"></div>
+    <section class="panel" id="panel-in" role="tabpanel" aria-labelledby="tab-in" hidden>
+      <p class="note">Ta conversation avec ton Père Noël secret. Tu peux lui répondre, mais impossible de savoir qui c'est !</p>
+      <div class="messages" id="list-in" aria-live="polite"></div>
+      <form class="composer" id="form-in">
+        <textarea id="input-in" rows="1" maxlength="1000" placeholder="Ta réponse…" aria-label="Ton message à ton Père Noël secret"></textarea>
+        <button class="primary" type="submit" id="send-in">Envoyer</button>
+      </form>
+      <p class="error" id="error-in" role="alert" hidden></p>
     </section>
   </div>
 </main>
@@ -263,47 +268,74 @@ textarea {
     catch (e) { return ''; }
   }
 
-  function fill(boxId, list, cls, emptyText) {
-    var box = $(boxId);
-    if (box.getAttribute('data-n') === String(list.length)) return false;
+  var CHATS = ['out', 'in'];
+  var seen = { out: 0, in: 0 };          // messages de l'autre déjà vus, pour la pastille de l'onglet
+  var theirs = { out: 0, in: 0 };
+  var SEEN_KEY = 'secret-santa-seen-' + token.slice(0, 10);
+
+  function loadSeen() {
+    try {
+      var v = JSON.parse(localStorage.getItem(SEEN_KEY));
+      if (v) { seen.out = +v.out || 0; seen.in = +v.in || 0; }
+    } catch (e) { /* pas grave */ }
+  }
+  function saveSeen() { try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (e) { /* pas grave */ } }
+
+  function fill(name, list) {
+    var box = $('list-' + name);
+    if (box.getAttribute('data-n') === String(list.length)) return;
     box.setAttribute('data-n', String(list.length));
     box.textContent = '';
     if (!list.length) {
       var e = document.createElement('p');
-      e.className = 'empty'; e.textContent = emptyText;
+      e.className = 'empty'; e.textContent = 'Aucun message pour l\'instant. Écris le premier !';
       box.append(e);
-      return true;
+      return;
     }
     list.forEach(function (m) {
       var b = document.createElement('div');
-      b.className = 'bubble ' + cls;
+      b.className = 'bubble ' + (m.mine ? 'mine' : 'theirs');
       b.textContent = m.body;
       var t = document.createElement('time');
       t.textContent = formatWhen(m.at);
       b.append(t);
       box.append(b);
     });
-    return true;
+    if (tab === name) window.scrollTo(0, document.documentElement.scrollHeight);
+  }
+
+  function badges() {
+    CHATS.forEach(function (n) {
+      if (tab === n && seen[n] !== theirs[n]) { seen[n] = theirs[n]; saveSeen(); }
+      var unread = Math.max(0, theirs[n] - seen[n]), c = $('count-' + n);
+      c.hidden = !unread;
+      c.textContent = String(unread);
+    });
   }
 
   function render(content) {
     $('draw-text').textContent = content.text;
-    fill('sent', content.sent, 'mine', 'Tu n\'as encore rien envoyé.');
-    fill('received', content.received, 'theirs', 'Aucun message pour l\'instant. Reviens plus tard !');
-    $('inbox-count').textContent = String(content.received.length);
+    CHATS.forEach(function (n) {
+      var list = content[n] || [];
+      theirs[n] = list.filter(function (m) { return !m.mine; }).length;
+      fill(n, list);
+    });
+    badges();
   }
 
   function selectTab(name) {
     tab = name;
-    ['draw', 'write', 'inbox'].forEach(function (n) {
+    ['draw', 'out', 'in'].forEach(function (n) {
       $('tab-' + n).setAttribute('aria-selected', String(n === name));
       $('panel-' + n).hidden = n !== name;
     });
+    badges();
     if (name !== 'draw') window.scrollTo(0, document.documentElement.scrollHeight);
   }
 
   function openApp(content) {
-    ['sent', 'received'].forEach(function (id) { $(id).removeAttribute('data-n'); });
+    CHATS.forEach(function (n) { $('list-' + n).removeAttribute('data-n'); });
+    loadSeen();
     render(content);
     show('app');
     selectTab('draw');
@@ -330,31 +362,34 @@ textarea {
     }, schedule);
   }
 
-  function autoGrow() {
-    var t = $('input');
+  function autoGrow(t) {
     t.style.height = 'auto';
     t.style.height = Math.min(t.scrollHeight + 4, 160) + 'px';
   }
 
-  ['draw', 'write', 'inbox'].forEach(function (n) {
+  ['draw', 'out', 'in'].forEach(function (n) {
     $('tab-' + n).addEventListener('click', function () { selectTab(n); });
   });
-  $('input').addEventListener('input', autoGrow);
-  $('composer').addEventListener('submit', function (e) {
-    e.preventDefault();
-    var text = $('input').value.trim();
-    if (!text || busy || !session) return;
-    busy = true; $('send').disabled = true; $('send-error').hidden = true;
-    post({ action: 'send', session: session, body: text }).then(function (r) {
-      if (r.status === 401 || r.status === 404) { lost(r); return; }
-      if (r.status !== 200) throw new Error('send ' + r.status);
-      $('input').value = ''; autoGrow();
-      render(r.body.content);
-      window.scrollTo(0, document.documentElement.scrollHeight);
-    }).catch(function () {
-      $('send-error').hidden = false;
-      $('send-error').textContent = 'Message non envoyé. Vérifie ta connexion et réessaie.';
-    }).then(function () { busy = false; $('send').disabled = false; schedule(); });
+
+  CHATS.forEach(function (n) {
+    var input = $('input-' + n), btn = $('send-' + n), err = $('error-' + n);
+    input.addEventListener('input', function () { autoGrow(input); });
+    $('form-' + n).addEventListener('submit', function (e) {
+      e.preventDefault();
+      var text = input.value.trim();
+      if (!text || busy || !session) return;
+      busy = true; btn.disabled = true; err.hidden = true;
+      post({ action: 'send', session: session, to: n, body: text }).then(function (r) {
+        if (r.status === 401 || r.status === 404) { lost(r); return; }
+        if (r.status !== 200) throw new Error('send ' + r.status);
+        input.value = ''; autoGrow(input);
+        render(r.body.content);
+        window.scrollTo(0, document.documentElement.scrollHeight);
+      }).catch(function () {
+        err.hidden = false;
+        err.textContent = 'Message non envoyé. Vérifie ta connexion et réessaie.';
+      }).then(function () { busy = false; btn.disabled = false; schedule(); });
+    });
   });
 
   document.addEventListener('visibilitychange', function () {
