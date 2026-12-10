@@ -1109,10 +1109,10 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     });
   }
 
-  function pull() {
+  function pull(quiet) {
     if (!sync || pushing) return;
     var key = sync.key;
-    setStatus('busy');
+    if (quiet !== true) setStatus('busy');
     api('GET', key).then(function (r) {
       if (!sync || sync.key !== key) return;
       if (r.status === 404) { sync.rev = 0; lastSynced = null; push(); }
@@ -1204,10 +1204,10 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
         return;
       }
       box.append(
-        el('p', { class: 'hint', text: 'Sur un autre appareil, ouvre ce site et saisis ton code admin pour retrouver tes groupes et tes tirages.' }),
+        el('p', { class: 'hint', text: 'La synchronisation est automatique : chaque changement est envoyé, et ceux de tes autres appareils arrivent en quelques secondes. Sur un nouvel appareil, ouvre ce site et saisis ton code admin.' }),
         el('div', { class: 'row' }, [
           el('button', { class: 'primary', type: 'button', text: 'Verrouiller', onclick: function () { location.reload(); } }),
-          el('button', { class: 'ghost', type: 'button', text: 'Synchroniser maintenant', onclick: pull }),
+          el('button', { class: 'ghost', type: 'button', text: 'Synchroniser maintenant', onclick: function () { pull(); } }),
           el('button', { class: 'ghost', type: 'button', text: 'Se déconnecter de cet appareil', onclick: function () { syncUi.wipe = true; renderSync(); } })
         ])
       );
@@ -1289,6 +1289,13 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     else if (pushTimer) push();
   });
   window.addEventListener('online', function () { if (sync && unlocked) pull(); });
+
+  // Synchro automatique : tant que la page est ouverte, on va chercher les changements des autres appareils.
+  setInterval(function () {
+    if (!sync || !unlocked || document.visibilityState !== 'visible') return;
+    if (pushTimer || pushing) return;            // un envoi est en cours : il passera d'abord
+    pull(true);
+  }, 15000);
 
   /* ---------- Écouteurs ---------- */
 

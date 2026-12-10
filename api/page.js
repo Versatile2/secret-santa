@@ -10,6 +10,9 @@
 //   POST /api/page  { action: 'read', t, session }         -> { content }
 //   POST /api/page  { action: 'send', t, session, body }   message anonyme vers la personne tirée
 //
+// Toutes les requêtes SQL sont paramétrées (gabarits étiquetés de @neondatabase/serverless) : aucune valeur
+// reçue n'est jamais collée dans le texte d'une requête, et les identifiants sont validés par expression régulière.
+//
 // Rien n'est renvoyé sans le bon code. Le contenu ne contient ni jeton ni identifiant de salon :
 // une page ne permet pas de remonter à celle du Père Noël.
 const crypto = require('crypto');
@@ -90,7 +93,7 @@ async function publish(sql, body, res) {
   const santaOf = {};
   for (const it of items) santaOf[it.to] = it.p;
   const rows = items.map((it) => ({
-    token: it.p, body: it.text.slice(0, MAX_TEXT), room_out: roomOf(it.p), room_in: roomOf(santaOf[it.p]),
+    token: it.p, body: it.text.replace(/\u0000/g, '').slice(0, MAX_TEXT), room_out: roomOf(it.p), room_in: roomOf(santaOf[it.p]),
   }));
 
   // Les pages d'un ancien tirage (et leurs messages) disparaissent avec lui.
@@ -192,7 +195,7 @@ module.exports = async (req, res) => {
         return res.status(401).json({ state: row.pin_hash ? 'locked' : 'new' });
       }
       if (action === 'send') {
-        const text = typeof body.body === 'string' ? body.body.trim() : '';
+        const text = typeof body.body === 'string' ? body.body.replace(/\u0000/g, '').trim() : '';
         if (!text || text.length > MAX_MESSAGE) return res.status(400).json({ error: 'bad message' });
         const count = await sql`SELECT count(*)::int AS n FROM chat_messages WHERE room = ${row.room_out}`;
         if (count[0].n >= MAX_ROOM_MESSAGES) return res.status(429).json({ error: 'full' });

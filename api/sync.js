@@ -1,5 +1,6 @@
 // Stockage partagé entre appareils : une ligne par « code de synchro ».
 // Le navigateur n'envoie jamais le code, seulement son empreinte SHA-256 (X-Sync-Key).
+// Requêtes SQL toujours paramétrées : les valeurs reçues ne sont jamais concaténées dans le SQL.
 const { neon } = require('@neondatabase/serverless');
 
 const MAX_BYTES = 200000;
@@ -35,6 +36,7 @@ module.exports = async (req, res) => {
       }
       const json = JSON.stringify({ groups: data.groups });
       if (Buffer.byteLength(json) > MAX_BYTES) return res.status(413).json({ error: 'too large' });
+      if (json.includes('\\u0000')) return res.status(400).json({ error: 'bad body' });   // refusé par Postgres
 
       // N'écrit que si personne n'a écrit depuis la révision `base` connue du client.
       const rows = await sql`
