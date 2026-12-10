@@ -151,7 +151,9 @@ module.exports = async (req, res) => {
       res.setHeader('Allow', 'POST, PUT');
       return res.status(405).json({ error: 'method not allowed' });
     }
-    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    let body;
+    try { body = req.body; } catch (e) { return res.status(400).json({ error: 'bad json' }); }
+    if (!body || typeof body !== 'object') body = {};
     const sql = neon(process.env.DATABASE_URL);
     ready = ready || setup(sql);
     await ready;

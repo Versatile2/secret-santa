@@ -28,7 +28,8 @@ module.exports = async (req, res) => {
     }
 
     if (req.method === 'PUT') {
-      const body = req.body;
+      let body;
+      try { body = req.body; } catch (e) { return res.status(400).json({ error: 'bad json' }); }
       const base = body && Number.isInteger(body.base) && body.base >= 0 ? body.base : null;
       const data = body && body.data;
       if (base === null || !data || !Array.isArray(data.groups) || !data.groups.length || data.groups.length > 100) {
