@@ -210,6 +210,10 @@ code { background: var(--chip); border-radius: 6px; padding: 1px 5px; font-size:
   .msg { transition: none; }
 }
 
+.sync-wrap { max-width: 720px; margin: 0 auto; padding: 16px 16px 0; }
+.sync-status { font-weight: 700; margin: 0 0 10px; }
+.sync-box p { margin: 0 0 10px; }
+
 footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(--muted); font-size: .9rem; text-align: center; }
 </style>
 </head>
@@ -293,7 +297,14 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
   </div>
 </section>
 
-<footer>Tout reste dans ce navigateur : rien n'est envoyé sur un serveur.</footer>
+<div class="sync-wrap">
+  <section class="card">
+    <h2>Synchronisation</h2>
+    <div class="sync-box" id="sync-box"></div>
+  </section>
+</div>
+
+<footer>Sans synchronisation, tout reste dans ce navigateur.</footer>
 
 <script>
 (function () {
@@ -367,8 +378,16 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     return { groups: [a, b], active: a.id };
   }
 
-  function save() {
+  function persist() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* navigation privée, quota… */ }
+  }
+
+  function save() {
+    persist();
+    if (!sync) return;
+    if (!sync.dirty) { sync.dirty = true; saveSync(); }
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(push, 700);
   }
 
   var state = load();
@@ -630,7 +649,7 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
 
   function switchGroup(id) {
     if (id === state.active) return;
-    state.active = id; resetUi(); save(); renderAll();
+    state.active = id; resetUi(); persist(); renderAll();
     window.scrollTo(0, 0);
   }
 
@@ -719,6 +738,200 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
     } catch (e) { fallback(); }
   }
 
+
+  /* ---------- Synchronisation entre appareils ---------- */
+
+  var SYNC_KEY = 'secret-santa-sync';
+  var sync = loadSync();                 // { key, rev, dirty } ou null
+  var syncUi = { status: '', error: '', busy: false, choice: null };
+  var pushTimer = null, pushing = false, pushAgain = false;
+  var lastSynced = sync && !sync.dirty ? snapshot() : null;
+
+  function loadSync() {
+    try {
+      var s = JSON.parse(localStorage.getItem(SYNC_KEY));
+      if (s && /^[0-9a-f]{64}$/.test(s.key)) return { key: s.key, rev: +s.rev || 0, dirty: !!s.dirty };
+    } catch (e) { /* pas de synchro */ }
+    return null;
+  }
+
+  function saveSync() {
+    try {
+      if (sync) localStorage.setItem(SYNC_KEY, JSON.stringify(sync));
+      else localStorage.removeItem(SYNC_KEY);
+    } catch (e) { /* ignoré */ }
+  }
+
+  function snapshot() { return JSON.stringify(state.groups); }
+
+  // Le code ne quitte jamais l'appareil : seule son empreinte sert d'identifiant.
+  function hashCode(code) {
+    var bytes = new TextEncoder().encode('secret-santa:' + code);
+    return crypto.subtle.digest('SHA-256', bytes).then(function (buf) {
+      return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    });
+  }
+
+  function api(method, key, body) {
+    return fetch('/api/sync', {
+      method: method, cache: 'no-store', keepalive: method === 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Sync-Key': key },
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (r) {
+      return r.json().then(function (j) { return { status: r.status, body: j }; },
+        function () { return { status: r.status, body: null }; });
+    });
+  }
+
+  var STATUS = {
+    busy: 'Synchronisation…',
+    ok: 'Synchronisé ✓',
+    remote: 'Mis à jour depuis un autre appareil ✓',
+    offline: 'Hors ligne : les changements seront envoyés dès que possible.'
+  };
+
+  function setStatus(s) {
+    syncUi.status = s;
+    var p = $('sync-status');
+    if (p) p.textContent = STATUS[s] || '';
+  }
+
+  // Remplace les données locales par celles du serveur.
+  function adopt(remote) {
+    var groups = remote && remote.data && Array.isArray(remote.data.groups) ? remote.data.groups.map(sanitize) : [];
+    if (!groups.length) return false;
+    state.groups = groups;
+    if (!groups.some(function (g) { return g.id === state.active; })) state.active = groups[0].id;
+    sync.rev = remote.rev; sync.dirty = false; saveSync();
+    lastSynced = snapshot();
+    persist(); resetUi(); renderAll();
+    return true;
+  }
+
+  function push() {
+    clearTimeout(pushTimer); pushTimer = null;
+    if (!sync) return;
+    if (pushing) { pushAgain = true; return; }
+    var snap = snapshot(), key = sync.key;
+    if (snap === lastSynced) {
+      if (sync.dirty) { sync.dirty = false; saveSync(); }
+      setStatus('ok');
+      return;
+    }
+    pushing = true; setStatus('busy');
+    api('PUT', key, { base: sync.rev, data: { groups: state.groups } }).then(function (r) {
+      if (!sync || sync.key !== key) return;
+      if (r.status === 200) {
+        sync.rev = r.body.rev; lastSynced = snap;
+        sync.dirty = snapshot() !== snap; saveSync();
+        setStatus('ok');
+      } else if (r.status === 409) {
+        // Un autre appareil a écrit entre-temps : sa version l'emporte.
+        if (adopt(r.body)) setStatus('remote');
+      } else { throw new Error('sync ' + r.status); }
+    }).catch(function () { setStatus('offline'); }).then(function () {
+      pushing = false;
+      if (pushAgain) { pushAgain = false; push(); }
+    });
+  }
+
+  function pull() {
+    if (!sync || pushing) return;
+    var key = sync.key;
+    setStatus('busy');
+    api('GET', key).then(function (r) {
+      if (!sync || sync.key !== key) return;
+      if (r.status === 404) { sync.rev = 0; lastSynced = null; push(); }
+      else if (r.status === 200) {
+        if (r.body.rev === sync.rev) push();
+        else if (adopt(r.body)) setStatus('remote');
+        else { sync.rev = r.body.rev; lastSynced = null; push(); }
+      } else { throw new Error('sync ' + r.status); }
+    }).catch(function () { setStatus('offline'); });
+  }
+
+  function startSync(key, remote, keepLocal) {
+    sync = { key: key, rev: remote ? remote.rev : 0, dirty: true };
+    saveSync();
+    syncUi.choice = null; syncUi.error = ''; syncUi.busy = false;
+    lastSynced = null;
+    if (remote && !keepLocal && adopt(remote)) { renderSync(); setStatus('ok'); return; }
+    renderSync(); push();
+  }
+
+  function enableSync(code) {
+    syncUi.error = '';
+    if (code.length < 8) { syncUi.error = 'Choisis un code d\'au moins 8 caractères.'; renderSync(); return; }
+    if (!window.crypto || !crypto.subtle || !window.fetch) { syncUi.error = 'Ce navigateur ne permet pas la synchronisation.'; renderSync(); return; }
+    syncUi.busy = true; renderSync();
+    hashCode(code).then(function (key) {
+      return api('GET', key).then(function (r) {
+        if (r.status === 404) { startSync(key, null, true); return; }
+        if (r.status !== 200) throw new Error('sync ' + r.status);
+        var hasLocal = state.groups.some(function (g) { return g.people.length > 0; });
+        if (!hasLocal) { startSync(key, r.body, false); return; }
+        syncUi.busy = false; syncUi.choice = { key: key, remote: r.body };
+        renderSync();
+      });
+    }).catch(function () {
+      syncUi.busy = false; syncUi.error = 'Connexion impossible. Réessaie dans un instant.';
+      renderSync();
+    });
+  }
+
+  function disableSync() {
+    clearTimeout(pushTimer); pushTimer = null;
+    sync = null; saveSync();
+    syncUi = { status: '', error: '', busy: false, choice: null };
+    renderSync();
+  }
+
+  function renderSync() {
+    var box = $('sync-box');
+    box.textContent = '';
+    if (sync) {
+      box.append(
+        el('p', { class: 'sync-status', id: 'sync-status', role: 'status', text: STATUS[syncUi.status] || '' }),
+        el('p', { class: 'hint', text: 'Saisis le même code sur un autre appareil pour y retrouver tes groupes et tes tirages.' }),
+        el('div', { class: 'row' }, [
+          el('button', { class: 'ghost', type: 'button', text: 'Synchroniser maintenant', onclick: pull }),
+          el('button', { class: 'ghost', type: 'button', text: 'Arrêter sur cet appareil', onclick: disableSync })
+        ])
+      );
+      return;
+    }
+    if (syncUi.choice) {
+      var c = syncUi.choice;
+      box.append(
+        el('p', { class: 'confirm', text: 'Ce code contient déjà des données, et cet appareil aussi. Lesquelles garder ?' }),
+        el('div', { class: 'row' }, [
+          el('button', { class: 'primary', type: 'button', text: 'Récupérer celles du code', onclick: function () { startSync(c.key, c.remote, false); } }),
+          el('button', { class: 'danger', type: 'button', text: 'Garder celles de cet appareil', onclick: function () { startSync(c.key, c.remote, true); } }),
+          el('button', { class: 'ghost', type: 'button', text: 'Annuler', onclick: function () { syncUi.choice = null; renderSync(); } })
+        ])
+      );
+      return;
+    }
+    var input = el('input', { type: 'text', maxlength: '80', placeholder: 'Code de synchro (8 caractères min.)',
+      'aria-label': 'Code de synchro', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' });
+    box.append(
+      el('p', { text: 'Choisis un code secret et saisis-le sur chacun de tes appareils : ils partageront les mêmes groupes et tirages.' }),
+      el('form', { class: 'row', onsubmit: function (e) { e.preventDefault(); enableSync(input.value.trim()); } }, [
+        input,
+        el('button', { class: 'primary', type: 'submit', text: syncUi.busy ? 'Connexion…' : 'Activer', disabled: syncUi.busy })
+      ]),
+      el('p', { class: 'hint', text: 'Toute personne qui connaît ce code peut voir et modifier les tirages : choisis-le long et garde-le pour toi.' })
+    );
+    if (syncUi.error) box.append(el('p', { class: 'error', role: 'alert', text: syncUi.error }));
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (!sync) return;
+    if (document.visibilityState === 'visible') pull();
+    else if (pushTimer) push();
+  });
+  window.addEventListener('online', function () { if (sync) pull(); });
+
   /* ---------- Écouteurs ---------- */
 
   $('add-form').addEventListener('submit', function (e) {
@@ -761,6 +974,8 @@ footer { max-width: 720px; margin: 0 auto; padding: 18px 16px 30px; color: var(-
   });
 
   renderAll();
+  renderSync();
+  if (sync) pull();
 })();
 </script>
 </body>

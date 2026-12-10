@@ -3,8 +3,11 @@
 Mini app web pour organiser un Secret Santa : plusieurs groupes (Adultes, Enfants…), exclusions,
 tirage au sort et messages prêts à copier ou à envoyer par WhatsApp.
 
-- Un seul fichier statique : `index.html` (HTML + CSS + JS, sans framework ni build).
-- Aucun backend : tout est enregistré dans le `localStorage` du navigateur.
+- Une page statique : `index.html` (HTML + CSS + JS, sans framework ni build).
+- Les données sont enregistrées dans le `localStorage` du navigateur.
+- Synchronisation optionnelle entre appareils : on choisit un « code de synchro » et on le saisit sur chaque
+  appareil. `api/sync.js` (fonction Vercel) stocke alors les groupes dans une base Postgres Neon, sous
+  l'empreinte SHA-256 du code. Si deux appareils écrivent en même temps, le premier arrivé l'emporte.
 - Les messages sont floutés par défaut pour que l'organisateur ne voie pas qui a tiré qui.
 
 ## Utilisation
@@ -15,7 +18,9 @@ Ouvrir `index.html` dans un navigateur, ou servir le dossier :
 python3 -m http.server 8000
 ```
 
+La synchronisation a besoin de `/api/sync`, donc du site déployé (ou de `vercel dev` avec `DATABASE_URL`).
+
 ## Déploiement
 
 Site statique hébergé sur Vercel (framework « Other », pas de commande de build, sortie = racine).
-Chaque push sur `main` redéploie.
+Chaque push sur `main` redéploie. La base Neon `secret-santa-db` fournit `DATABASE_URL` au projet.
